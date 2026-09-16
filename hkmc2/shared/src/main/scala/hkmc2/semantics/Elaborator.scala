@@ -1257,7 +1257,7 @@ extends Importer:
       lhs match
       case Tup(_) =>
         ctx.nest(OuterCtx.LambdaOrHandlerBlock).givenIn:
-          val (syms, nestCtx) = funParams(lhs)
+          val (syms, nestCtx) = funParams(lhs, N)
           Term.Lam(syms, term(rhs)(using nestCtx))
       case TyTup(tys) =>
         val constraints = tys.flatMap(maybeConstraint)
@@ -1975,20 +1975,62 @@ extends Importer:
                   val (tps, ctx) = typeParams(t)
                   (S(tps), ctx)
                 case N => (N, ctx)
-              // * Add parameters to context
-              var newCtx = newCtx1
-              val pss = td.paramLists.map: ps =>
-                val (res, newCtx2) = funParams(ps)(using newCtx)
-                newCtx = newCtx2
-                res
+              /** Splits a signature's arrow chain into the parameter lists it describes and the type it returns.
+                * Yields `N` if the signature is not an arrow or if some parameter list's arity cannot be read.
+                */
+              def splitSignature(sign: Term): Opt[(Ls[Ls[Opt[ErasedValueType]]], Term)] =
+                def paramsOf(lhs: Term): Opt[Ls[Opt[ErasedValueType]]] = lhs match
+                  // * A spread parameter leaves the list's arity unknown, so the signature is left unsplit.
+                  case Term.Tup(fields) =>
+                    val noParams: Opt[Ls[Opt[ErasedValueType]]] = S(Nil)
+                    fields.foldRight(noParams): (fld, acc) =>
+                      (fld, acc) match
+                        case (Fld(_, t, _), S(rest)) => S(ErasedType.eraseSign(t) :: rest)
+                        case _ => N
+                  // * An unparenthesized type is a single parameter.
+                  case single => S(ErasedType.eraseSign(single) :: Nil)
+                sign match
+                  case Term.Forall(_, _, body) => splitSignature(body)
+                  case Term.FunTy(lhs, rhs, _) => paramsOf(lhs).map: ps =>
+                    splitSignature(rhs) match
+                      case S((rest, ret)) => (ps :: rest, ret)
+                      case N => (ps :: Nil, rhs)
+                  case _ => N
+              
               // * Elaborate signature
               val st = td.annotatedResultType.orElse(newSignatureTrees.get(id.name)) // FIXME: may elaborate external sig twice!!
-              val s = st.map:
+              def elaborateSign(st: Tree)(using Ctx): Term = st match
                 // unwrap possible module modifier
                 // e.g, `fun f: module M`
                 //              ^^^^^^
-                case TypeDef(Mod, st, N) => term(st)(using newCtx)
-                case st => term(st)(using newCtx)
+                case TypeDef(Mod, st, N) => term(st)
+                case st => term(st)
+              // * A signature written *separately* from the definition (`fun f: Int -> Int` above `fun f(x) = ...`)
+              // * is only ever collected from a bodiless, parameter-less declaration (see `newSignatureTrees`), so it
+              // * cannot name the definition's own parameters. Elaborating it before them is therefore sound, and is
+              // * what lets those parameters take their types from it.
+              // *
+              // * A signature the definition writes itself (`fun f(x): Int = ...`) states only a result, so it keeps
+              // * being elaborated after the parameters - it may well mention them.
+              val externalSign = if td.annotatedResultType.isDefined then N
+                else newSignatureTrees.get(id.name).map(elaborateSign(_)(using newCtx1))
+              // * A `fun` inheriting a separate signature consumes the signature's leading arrows as its own
+              // * parameter lists (see `stripSignatureParams` below), so those arrows describe the parameters it
+              // * writes. Pairing is positional: list `i` of the signature types list `i` of the definition.
+              // *
+              // * The two sides deliberately disagree on an arity mismatch: the parameters drop such a list (see
+              // * `params`) while the result still consumes its arrow. Consuming it keeps `fun g: (A, B) -> A` +
+              // * `fun g(x) = x` working - JS drops the extra argument and the result really is an `A`; declining
+              // * would type the result `(A, B) -> A` and make the body cast an `A` to a function.
+              val inheritedParamTypes: Ls[Ls[Opt[ErasedValueType]]] =
+                if k is syntax.Fun then externalSign.flatMap(splitSignature).fold(Nil)(_._1) else Nil
+              // * Add parameters to context
+              var newCtx = newCtx1
+              val pss = td.paramLists.zipWithIndex.map: (ps, i) =>
+                val (res, newCtx2) = funParams(ps, inheritedParamTypes.lift(i))(using newCtx)
+                newCtx = newCtx2
+                res
+              val s = td.annotatedResultType.map(elaborateSign(_)(using newCtx)).orElse(externalSign)
               val body: Opt[Term] = rhs match
                 case N => N
                 case _ if ctx.mode is Mode.Light => S(Term.Missing)
@@ -2017,28 +2059,6 @@ extends Importer:
                   Modulefulness.ofSign(s)(true)
                 case _ =>
                   Modulefulness.none
-              
-              /** Splits a signature's arrow chain into the parameter lists it describes and the type it returns.
-                * Yields `N` if the signature is not an arrow or if some parameter list's arity cannot be read.
-                */
-              def splitSignature(sign: Term): Opt[(Ls[Ls[Opt[ErasedValueType]]], Term)] =
-                def paramsOf(lhs: Term): Opt[Ls[Opt[ErasedValueType]]] = lhs match
-                  // * A spread parameter leaves the list's arity unknown, so the signature is left unsplit.
-                  case Term.Tup(fields) =>
-                    val noParams: Opt[Ls[Opt[ErasedValueType]]] = S(Nil)
-                    fields.foldRight(noParams): (fld, acc) =>
-                      (fld, acc) match
-                        case (Fld(_, t, _), S(rest)) => S(ErasedType.eraseSign(t) :: rest)
-                        case _ => N
-                  // * An unparenthesized type is a single parameter.
-                  case single => S(ErasedType.eraseSign(single) :: Nil)
-                sign match
-                  case Term.Forall(_, _, body) => splitSignature(body)
-                  case Term.FunTy(lhs, rhs, _) => paramsOf(lhs).map: ps =>
-                    splitSignature(rhs) match
-                      case S((rest, ret)) => (ps :: rest, ret)
-                      case N => (ps :: Nil, rhs)
-                  case _ => N
               
               // * A signature's arrows are the definition's own parameter lists when a reference to it is not
               // * auto-invoked.
@@ -2164,7 +2184,7 @@ extends Importer:
         val pss = td.paramLists.map: ps =>
           val (res, newCtx2) =
             given Ctx = newCtx
-            params(ps, isDataClass, k is Pat)
+            params(ps, isDataClass, k is Pat, N)
           newCtx = newCtx2
           // Spread parameters are not supported in class parameters.
           res.restParam.foreach: rp =>
@@ -2366,7 +2386,7 @@ extends Importer:
           val auxCtorPss = auxCtorParamTrees.map: ps =>
             val (res, newCtx2) =
               given Ctx = newCtx
-              params(ps, isDataClass, false)
+              params(ps, isDataClass, false, N)
             newCtx = newCtx2
             res.restParam.foreach: rp =>
               raise(ErrorReport(
@@ -2474,7 +2494,12 @@ extends Importer:
     if ctx.outer.inner.isDefined then TermSymbol(k, ctx.outer.inner, id, erasedType = N)
     else VarSymbol(id, erasedType = N)
   
-  def param(t: Tree, inUsing: Bool, inDataClass: Bool): Ctxl[Diagnostic \/ (Param, Opt[SpreadKind], Ls[Str])] =
+  /** Elaborate a single parameter.
+   * @param inheritedType The type this parameter's position is given by a signature written separately from the
+   *                      definition, if any. It only fills a parameter that writes no annotation of its own.
+   */
+  def param(t: Tree, inUsing: Bool, inDataClass: Bool, inheritedType: Opt[ErasedValueType])
+      : Ctxl[Diagnostic \/ (Param, Opt[SpreadKind], Ls[Str])] =
     t.desugared.asParam(inUsing).map:
       case pt @ ParamTree(flags, id, sign, spd, modifiers) =>
         log(s"Elaborating ParamTree: ${pt}")
@@ -2490,15 +2515,21 @@ extends Importer:
         // * `eraseSign` would miss by resolving the name through `asTpe`.
         val erasedTpe = mfn.msym match
           case S(msym) => S(ErasedType.ValueLike(rsc = S(false), msym))
-          case N => sig.flatMap(ErasedType.eraseSign)
+          case N => sig match
+            // * A parameter's own annotation always wins, even when it does not erase to anything: the separate
+            // * signature describes the same position, so preferring it would silently override what was written.
+            case S(sig) => ErasedType.eraseSign(sig)
+            // * A spread parameter collects the remaining arguments into an array rather than standing for a single
+            // * one of the signature's parameters, so it inherits nothing.
+            case N => if spd.isDefined then N else inheritedType
         val sym = VarSymbol(canonicalId, erasedType = erasedTpe)
         sym.sourceAliases = aliases
         val p = Param(flg, sym, sig, mfn)
         sym.decl = S(p)
         (p, spd, aliases)
   
-  def funParams(t: Tree): Ctxl[(ParamList, Ctx)] =
-    val ps_ctx = params(t, inDataClass = false, inPattern = false)
+  def funParams(t: Tree, inheritedTypes: Opt[Ls[Opt[ErasedValueType]]]): Ctxl[(ParamList, Ctx)] =
+    val ps_ctx = params(t, inDataClass = false, inPattern = false, inheritedTypes)
     def checkFlags(p: Param): Unit =
       if p.flags.isVal || p.flags.mut then
         raise(ErrorReport(msg"Illegal function parameter modifiers: ${p.flags.show}" -> p.sym.toLoc :: Nil))
@@ -2529,16 +2560,24 @@ extends Importer:
    * @param inPattern Whether the parameter list belongs to a pattern definition.
    *                  If `inPattern` is `true`, only parameters with `pat` flag
    *                  will be added to the context.
+   * @param inheritedTypes The types a separately-written signature gives this list's positions, if any.
    */
-  def params(t: Tree, inDataClass: Bool, inPattern: Bool): Ctxl[(ParamList, Ctx)] = t match
+  def params(t: Tree, inDataClass: Bool, inPattern: Bool, inheritedTypes: Opt[Ls[Opt[ErasedValueType]]])
+      : Ctxl[(ParamList, Ctx)] = t match
     case Tup(ps) =>
-      def go(ps: Ls[Tree], acc: Ls[Param], ctx: Ctx, flags: ParamListFlags): (ParamList, Ctx) =
+      // * Inherited types pair up with the written parameters by position, so they are only usable when the two
+      // * lists agree on arity. A truncating zip would mistype every parameter after a missing one, so a
+      // * mismatched list is dropped whole and its parameters stay untyped.
+      val inherited: Ls[Opt[ErasedValueType]] =
+        inheritedTypes.filter(_.lengthCompare(ps.length) === 0).getOrElse(ps.map(_ => N))
+      def go(ps: Ls[Tree], inh: Ls[Opt[ErasedValueType]], acc: Ls[Param], ctx: Ctx, flags: ParamListFlags)
+          : (ParamList, Ctx) =
         ps match
         case Nil => (ParamList(flags, acc.reverse, N).withLocOf(t), ctx)
         case hd :: tl =>
           val isCtxParam = hd.isModified(Ins)
           val inUsing = flags.ctx || isCtxParam
-          param(hd, inUsing, inDataClass)(using ctx) match
+          param(hd, inUsing, inDataClass, inh.headOption.flatten)(using ctx) match
           case R((p, spd, aliases)) =>
             if isCtxParam && acc.nonEmpty then
               raise(ErrorReport(msg"Keyword `using` must occur before all parameters." -> hd.toLoc :: Nil))
@@ -2553,10 +2592,11 @@ extends Importer:
                 (ParamList(flags, acc.reverse, S(p)).withLocOf(t), newCtx)
               else
                 raise(ErrorReport(msg"Spread parameters must be the last in the parameter list." -> hd.toLoc :: Nil))
-                go(tl, p :: acc, newCtx, newFlags)
-            case N => go(tl, p :: acc, newCtx, newFlags)
-          case L(d) => raise(d); go(tl, acc, ctx, flags)
-      go(ps, Nil, ctx, ParamListFlags.empty)
+                go(tl, inh.drop(1), p :: acc, newCtx, newFlags)
+            case N => go(tl, inh.drop(1), p :: acc, newCtx, newFlags)
+          // * A rejected parameter still occupies its position, so the inherited types advance in lockstep.
+          case L(d) => raise(d); go(tl, inh.drop(1), acc, ctx, flags)
+      go(ps, inherited, Nil, ctx, ParamListFlags.empty)
     case _ =>
       raise:
         ErrorReport:

@@ -1360,3 +1360,58 @@ fun capturingLoop(n: Int, acc: Str) =
 //│   unreachable /* Rest of abortive labelled block */
 //│ };
 //│ end
+
+
+// A signature written separately from the definition types the parameter lists the definition writes, not
+// just its result. Before, only the result survived and the body paid a checked downcast to reach it.
+fun sep: (A) -> A
+fun sep(x) = x
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define sep⁰ as fun sep¹(x: A⁰): A⁰ { return x }; end
+
+// The types pair up with the written parameters by position, one signature arrow per written list.
+fun sepCurried: (A) -> (Int) -> A
+fun sepCurried(x)(y) = x
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define sepCurried⁰ as fun sepCurried¹(x: A⁰)(y: Int⁰): A⁰ { return x }; end
+
+// A parameter that writes its own annotation keeps it: the signature never overrides what was written.
+fun sepOwn: (A) -> Int
+fun sepOwn(x: Int) = x
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define sepOwn⁰ as fun sepOwn¹(x: Int⁰): Int⁰ { return x }; end
+
+// Pairing is positional, so a list whose arity disagrees with the signature's is dropped whole rather than
+// zipped short - typing `x` as `A` here would mistype it.
+fun sepArity: (A, Int) -> A
+fun sepArity(x) = x
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define sepArity⁰ as fun sepArity¹(x: ?): A⁰ { return (x as! A⁰) }; end
+
+// Now that the parameter is typed, an untyped argument reaches it as a checked downcast, exactly as it would
+// for a written annotation.
+fun feedSep(v) = sep(v)
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define feedSep⁰ as fun feedSep¹(v: ?): ? { return sep¹((v as! A⁰)) }; end
+
+
+// A spread parameter collects the remaining arguments rather than standing for a single one of the
+// signature's, so it inherits nothing - while the parameters before it still do.
+fun sepSpread: (A, Int) -> A
+fun sepSpread(x, ...rest) = x
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define sepSpread⁰ as fun sepSpread¹(x: A⁰, ...rest: ?): A⁰ { return x }; end
+
+// A `fun` writing an empty parameter list still consumes the signature's leading arrow for its result, even
+// though `()` types nothing. Declining to consume an arrow whose arity disagrees would instead break
+// `sepArity` above, whose cast succeeds only because the result is read as `A`.
+fun sepParamless: (A) -> A
+fun sepParamless() = x => x
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define sepParamless⁰ as fun sepParamless¹(): A⁰ {
+//│   let lambda;
+//│   @private
+//│   define lambda as fun lambda⁵(x: ?): ? { return x };
+//│   return (lambda⁵ as! A⁰)
+//│ };
+//│ end
