@@ -557,11 +557,7 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
     val info = SingletonInfo(globalInfo.id.id, globalTy)
     ctx.registerSingleton(clsLikeDefn.sym, singletonOwner, info)
 
-    val ctorCall = call(
-      funcidx = ctx.getFunc_!(clsLikeDefn.sym),
-      operands = Seq(initialRefcount(rsc = false)),
-      returnTypes = Seq(Result(globalTy)),
-    )
+    val ctorCall = callConstructor(ctx.getFunc_!(clsLikeDefn.sym), rsc = false, args = Seq.empty)
     ctx.addSingletonInitAction(global.set(globalIdx, ctorCall))
   end registerSingletonInit
 
@@ -946,10 +942,20 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
     val pl = classCtorParamList(defn)
     pl.copy(params = semantics.Param.simple(refcountParamSym) :: pl.params)
 
-  /** Returns the constructor argument for the initial reference count of an instance. */
-  private def initialRefcount(rsc: Bool): Expr =
+  /** Calls the class constructor `ctorFuncIdx`, creating a resource instance iff `rsc`.
+    *
+    * `args` are the compiled class arguments, which are cast to the constructor's declared parameter types. This is the
+    * only place that knows the initial reference count leads the constructor's arguments.
+    */
+  private def callConstructor(ctorFuncIdx: FuncIdx, rsc: Bool, args: Seq[Expr])(using Raise): FoldedInstr =
+    val ctorTypeInfo = ctx.getTypeInfo_!(ctx.getFuncTypeUse_!(ctorFuncIdx).typeIdx)
     // TODO: A resource instance starts with a single reference until reference counting is implemented.
-    i32.const(if rsc then 1 else 0)
+    val refcount = i32.const(if rsc then 1 else 0)
+    call(
+      funcidx = ctorFuncIdx,
+      operands = castArgsToParams(refcount +: args, ctorTypeInfo),
+      returnTypes = ctorTypeInfo.asFunctionType_!.sigType.results,
+    )
 
   /** Declares one top-level class init function. */
   private def predeclareClassInit(defn: ClsLikeDefn)(using Raise): Unit =
@@ -1842,16 +1848,18 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
                     Ls(msg"Expected static function reference in Call(...) expression" -> fun.toLoc),
                     extraInfo = S(fun.toString),
                   )
-              val baseTypeInfo = ctx.getTypeInfo_!(ctx.getFuncTypeUse_!(baseFuncIdx).typeIdx)
-              // Calling a class (`C(...)` without `new`) creates a non-resource instance through its constructor.
-              val refcountArg = Option.when(l.asClsOrMod.isDefined)(initialRefcount(rsc = false))
-              val wasmArgs = castArgsToParams(refcountArg.toSeq ++ args.map(argument), baseTypeInfo)
+              if l.asClsOrMod.isDefined then
+                // Calling a class (`C(...)` without `new`) creates a non-resource instance through its constructor.
+                callConstructor(baseFuncIdx, rsc = false, args.map(argument))
+              else
+                val baseTypeInfo = ctx.getTypeInfo_!(ctx.getFuncTypeUse_!(baseFuncIdx).typeIdx)
+                val wasmArgs = castArgsToParams(args.map(argument), baseTypeInfo)
 
-              call(
-                funcidx = baseFuncIdx,
-                operands = wasmArgs,
-                returnTypes = baseTypeInfo.asFunctionType_!.sigType.results,
-              )
+                call(
+                  funcidx = baseFuncIdx,
+                  operands = wasmArgs,
+                  returnTypes = baseTypeInfo.asFunctionType_!.sigType.results,
+                )
             case _ =>
               val base = subexpression(fun)
               if base.resultTypes.exists(_ is UnreachableType) then return base
@@ -2018,12 +2026,7 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
             }"
       val ctorFuncIdx = ctx.getFunc(ctorClsBlkSym).getOrElse:
         lastWords(s"Missing constructor definition for class ${ctorClsBlkSym.toString}")
-      val ctorTypeIdx = ctx.getTypeInfo(ctx.getFuncTypeUse_!(ctorFuncIdx).typeIdx).getOrElse:
-        lastWords(s"Missing type definition for class constructor ${ctorClsBlkSym.toString}")
-      val ctorClsTypeIdx = ctx.getType(ctorClsBlkSym).getOrElse:
-        lastWords(s"Missing class definition for class ${ctorClsBlkSym.toString}")
-      val ctorArgs = castArgsToParams(initialRefcount(rsc) +: as.map(argument), ctorTypeIdx)
-      call(funcidx = ctorFuncIdx, operands = ctorArgs, Seq(Result(RefType(ctorClsTypeIdx, nullable = false))))
+      callConstructor(ctorFuncIdx, rsc, as.map(argument))
 
     case Tuple(mut, elems) =>
       val tupleValues = elems.map(argument)
