@@ -298,9 +298,13 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
   /** Synthetic field symbol for the object-header pointer to a class's shared RTTI object. */
   private val typeInfoFieldSym: TermSymbol = TermSymbol(syntax.MutVal, owner = N, Ident("$typeinfo"), erasedType = N)
 
-  /** Synthetic field symbol for the runtime class tag stored in RTTI. */
+  /** Synthetic field symbol for the object-header reference count: `0` for a non-resource instance. */
+  private val refcountFieldSym: TermSymbol =
+    TermSymbol(syntax.MutVal, owner = N, Ident("$refcount"), erasedType = S(ErasedType.Int))
+
+  /** Synthetic field symbol for the runtime class tag stored in the object header. */
   private val tagFieldSym: TermSymbol =
-    TermSymbol(syntax.MutVal, owner = N, Ident("$tag"), erasedType = S(ErasedType.Int))
+    TermSymbol(syntax.ImmutVal, owner = N, Ident("$tag"), erasedType = S(ErasedType.Int))
 
   /** Synthetic field symbol for the direct-parent RTTI reference used by runtime subtype checks. */
   private val parentFieldSym: TermSymbol = TermSymbol(syntax.MutVal, owner = N, Ident("$parent"), erasedType = N)
@@ -1193,15 +1197,11 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
   /** Predeclares the shared runtime `typeinfo` global for one supported top-level class. */
   private def predeclareClassTypeInfoGlobal(defn: ClsLikeDefn)(using Raise, SessionExportCtx): Unit =
     val typeInfoTypeIdx = typeInfoTypeIdxs(defn.sym)
-    val tagValue = ctx.getTypeInfo_!(defn.sym).objectTag.get
     val parentTypeInfo =
       if defn.parentPath.isEmpty then ref.`null`(typeInfoBaseTypeIdx)
       else getClassTypeInfoGlobal(resolveParentSym(defn).get).get
     val vtSlots = ctx.getVirtualTable(defn.sym).fold(Nil)(_.slots)
-    val initFields = Seq[Expr](
-      i32.const(tagValue),
-      parentTypeInfo,
-    ) ++ vtSlots.map: method =>
+    val initFields = parentTypeInfo +: vtSlots.map: method =>
       ref.func(
         ctx.getFunc_!(method.sym),
         RefType(ctx.getFuncTypeUse_!(method.sym).typeIdx, nullable = false),
@@ -2306,15 +2306,18 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
 
                   val tagValue = typeinfo.objectTag getOrElse:
                     lastWords(s"Expected class ${clsLikeDefn.sym} to have an object tag")
+                  softAssert(tagValue <= 0xFFFF, s"object tag $tagValue of ${clsLikeDefn.sym} does not fit in `i16`")
                   val instanceFields = typeinfo.compType match
                     case struct: StructType =>
-                      struct.fields match
-                        case (_, typeInfoField) +: rest =>
-                          getClassTypeInfoGlobal(clsLikeDefn.sym).get +: rest.map((_, field) =>
-                            defaultStructFieldValue(field),
-                          )
-                        case Nil =>
-                          lastWords(s"Expected instance struct for ${clsLikeDefn.sym} to include $$typeinfo header")
+                      softAssert(
+                        struct.fields.take(3).map(_._1) == Seq(refcountFieldSym, tagFieldSym, typeInfoFieldSym),
+                        s"Expected instance struct for ${clsLikeDefn.sym} to start with the object header",
+                      )
+                      struct.fields.map:
+                        case (sym, _) if sym eq refcountFieldSym => i32.const(0)
+                        case (sym, _) if sym eq tagFieldSym => i32.const(tagValue)
+                        case (sym, _) if sym eq typeInfoFieldSym => getClassTypeInfoGlobal(clsLikeDefn.sym).get
+                        case (_, field) => defaultStructFieldValue(field)
                     case other =>
                       lastWords(s"Expected struct type for ${clsLikeDefn.sym}, found ${other.toWat.mkString()}")
 
@@ -2790,7 +2793,6 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
     ctx.addType(TypeInfo(
       sym = typeInfoBaseSym,
       compType = StructType(Seq(
-        tagFieldSym -> Field(I32Type, mutable = false, id = "$tag"),
         parentFieldSym -> Field(
           RefType(TypeIdx(SymIdx("TypeInfoBase")), nullable = true),
           mutable = false,
@@ -2803,6 +2805,8 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
     ctx.addType(TypeInfo(
       sym = baseObjectSym,
       compType = StructType(Seq(
+        refcountFieldSym -> Field(I16Type, mutable = true, id = "$refcount"),
+        tagFieldSym -> Field(I16Type, mutable = false, id = "$tag"),
         typeInfoFieldSym -> Field(RefType(typeInfoBaseTypeIdx, nullable = false), mutable = true, id = "$typeinfo"),
       )),
       objectTag = S(ctx.getFreshObjectTag() ensuring (_ == 0)),

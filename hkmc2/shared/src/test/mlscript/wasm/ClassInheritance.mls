@@ -26,14 +26,14 @@ class Parent(val x)
 c.Parent#x + (c is Parent)
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $Parent (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))))))
-//│   (type $Child (sub $Parent (struct (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))) (field $y (mut (ref null any))))))
-//│   (type $Parent_typeinfo (sub $TypeInfoBase (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $Parent (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))))))
+//│   (type $Child (sub $Parent (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))) (field $y (mut (ref null any))))))
+//│   (type $Parent_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Parent_init (func (param $this (ref $Parent)) (param $x (ref null any)) (result (ref $Parent))))
 //│   (type $Parent_ctor (func (param $x (ref null any)) (result (ref $Parent))))
-//│   (type $Child_typeinfo (sub $Parent_typeinfo (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Child_typeinfo (sub $Parent_typeinfo (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Child_init (func (param $this (ref $Child)) (param $y (ref null any)) (result (ref $Child))))
 //│   (type $Child_ctor (func (param $y (ref null any)) (result (ref $Child))))
 //│   (type $plus_impl (func (param $lhs (ref null any)) (param $rhs (ref null any)) (result (ref null any))))
@@ -41,10 +41,8 @@ c.Parent#x + (c is Parent)
 //│   (import "system" "plus_impl" (func $plus_impl (type $plus_impl)))
 //│   (global $c (export "c") (mut (ref null any)) (ref.null any))
 //│   (global $Parent_typeinfo (export "Parent_typeinfo") (ref $Parent_typeinfo) (struct.new $Parent_typeinfo
-//│     (i32.const 1)
 //│     (ref.null $TypeInfoBase)))
 //│   (global $Child_typeinfo (export "Child_typeinfo") (ref $Child_typeinfo) (struct.new $Child_typeinfo
-//│     (i32.const 2)
 //│     (global.get $Parent_typeinfo)))
 //│   (func $Parent_init (type $Parent_init) (param $this (ref $Parent)) (param $x (ref null any)) (result (ref $Parent))
 //│     (block (result (ref $Parent))
@@ -59,6 +57,8 @@ c.Parent#x + (c is Parent)
 //│     (block (result (ref $Parent))
 //│       (local.set $this
 //│         (struct.new $Parent
+//│           (i32.const 0)
+//│           (i32.const 1)
 //│           (global.get $Parent_typeinfo)
 //│           (ref.null any)))
 //│       (drop
@@ -90,6 +90,8 @@ c.Parent#x + (c is Parent)
 //│     (block (result (ref $Child))
 //│       (local.set $this
 //│         (struct.new $Child
+//│           (i32.const 0)
+//│           (i32.const 2)
 //│           (global.get $Child_typeinfo)
 //│           (ref.null any)
 //│           (ref.null any)))
@@ -267,7 +269,7 @@ class B
 class A extends B
 class B extends A
 //│ ╔══[COMPILATION ERROR] Inheritance cycles are not supported.
-//│ ║  l.267: 	class A extends B
+//│ ║  l.269: 	class A extends B
 //│ ╙──       	^^^^^^^^^^^^^^^^^
 
 

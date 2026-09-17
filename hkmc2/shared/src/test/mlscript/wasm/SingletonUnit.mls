@@ -6,16 +6,15 @@
 ()
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $Unit_typeinfo (sub $TypeInfoBase (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Unit (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $Unit_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Unit (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
 //│   (type $Unit_init (func (param $this (ref $Unit)) (result (ref $Unit))))
 //│   (type $Unit_ctor (func (result (ref $Unit))))
 //│   (type $entry (func (result (ref $Unit))))
 //│   (type $start (func))
 //│   (global $Unit_typeinfo (export "Unit_typeinfo") (ref $Unit_typeinfo) (struct.new $Unit_typeinfo
-//│     (i32.const 1)
 //│     (ref.null $TypeInfoBase)))
 //│   (global $Unit$inst (export "Unit$inst") (mut (ref null $Unit)) (ref.null $Unit))
 //│   (func $Unit_init (type $Unit_init) (param $this (ref $Unit)) (result (ref $Unit))
@@ -27,6 +26,8 @@
 //│     (block (result (ref $Unit))
 //│       (local.set $this
 //│         (struct.new $Unit
+//│           (i32.const 0)
+//│           (i32.const 1)
 //│           (global.get $Unit_typeinfo)))
 //│       (drop
 //│         (call $Unit_init
@@ -84,8 +85,8 @@ let x = 1
 x
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
 //│   (type $entry (func (result (ref null i31))))
 //│   (global $x (export "x") (mut (ref null any)) (ref.null any))
 //│   (func $entry (export "entry") (type $entry) (result (ref null i31))

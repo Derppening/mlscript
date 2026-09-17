@@ -10,10 +10,10 @@ let a = A(1)
 a.A#get() + A(2).get()
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $A (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))))))
-//│   (type $A_typeinfo (sub $TypeInfoBase (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $A (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))))))
+//│   (type $A_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $A_init (func (param $this (ref $A)) (param $x (ref null any)) (result (ref $A))))
 //│   (type $A_ctor (func (param $x (ref null any)) (result (ref $A))))
 //│   (type $A_get (func (param $this (ref $A)) (result (ref null any))))
@@ -22,7 +22,6 @@ a.A#get() + A(2).get()
 //│   (import "system" "plus_impl" (func $plus_impl (type $plus_impl)))
 //│   (global $a (export "a") (mut (ref null any)) (ref.null any))
 //│   (global $A_typeinfo (export "A_typeinfo") (ref $A_typeinfo) (struct.new $A_typeinfo
-//│     (i32.const 1)
 //│     (ref.null $TypeInfoBase)))
 //│   (func $A_init (type $A_init) (param $this (ref $A)) (param $x (ref null any)) (result (ref $A))
 //│     (block (result (ref $A))
@@ -37,6 +36,8 @@ a.A#get() + A(2).get()
 //│     (block (result (ref $A))
 //│       (local.set $this
 //│         (struct.new $A
+//│           (i32.const 0)
+//│           (i32.const 1)
 //│           (global.get $A_typeinfo)
 //│           (ref.null any)))
 //│       (drop
@@ -176,12 +177,12 @@ c.Counter#inc().Counter#double().Counter#get()
 
 :todo
 let d = Counter(c.Counter#get())
-//│ /!!!\ Uncaught error: java.lang.Exception: Internal Error: Missing field `term:Counter/get` in struct `member:Counter` with type `(type $Counter (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))))))`
+//│ /!!!\ Uncaught error: java.lang.Exception: Internal Error: Missing field `term:Counter/get` in struct `member:Counter` with type `(type $Counter (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))))))`
 
 :todo
 d.Counter#inc().Counter#double().Counter#get()
 //│ ╔══[COMPILATION ERROR] Cannot find variable `d` (VarSymbol) in local or global scope.
-//│ ║  l.178: 	let d = Counter(c.Counter#get())
+//│ ║  l.179: 	let d = Counter(c.Counter#get())
 //│ ╙──       	    ^
 //│ /!!!\ Uncaught error: java.lang.Exception: Internal Error: Missing type definition for symbol `member:Counter`
 
@@ -202,7 +203,7 @@ class A(val x) with
   fun get() = x
 A(1).get
 //│ ╔══[COMPILATION ERROR] `member:get` is neither a field access nor a callable method
-//│ ║  l.203: 	A(1).get
+//│ ║  l.204: 	A(1).get
 //│ ╙──       	    ^^^^
 
 
@@ -214,17 +215,16 @@ class Prim(val v) with
 Prim(0).take(n32)
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $Prim (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))) (field $v (mut (ref null any))))))
-//│   (type $Prim_typeinfo (sub $TypeInfoBase (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $Prim (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $v (mut (ref null any))))))
+//│   (type $Prim_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Prim_init (func (param $this (ref $Prim)) (param $v (ref null any)) (result (ref $Prim))))
 //│   (type $Prim_ctor (func (param $v (ref null any)) (result (ref $Prim))))
 //│   (type $Prim_take (func (param $this (ref $Prim)) (param $m i32) (result i32)))
 //│   (type $entry (func (result i32)))
 //│   (global $n32 (export "n32") (mut i32) (i32.const 0))
 //│   (global $Prim_typeinfo (export "Prim_typeinfo") (ref $Prim_typeinfo) (struct.new $Prim_typeinfo
-//│     (i32.const 1)
 //│     (ref.null $TypeInfoBase)))
 //│   (func $Prim_init (type $Prim_init) (param $this (ref $Prim)) (param $v (ref null any)) (result (ref $Prim))
 //│     (block (result (ref $Prim))
@@ -239,6 +239,8 @@ Prim(0).take(n32)
 //│     (block (result (ref $Prim))
 //│       (local.set $this
 //│         (struct.new $Prim
+//│           (i32.const 0)
+//│           (i32.const 1)
 //│           (global.get $Prim_typeinfo)
 //│           (ref.null any)))
 //│       (drop

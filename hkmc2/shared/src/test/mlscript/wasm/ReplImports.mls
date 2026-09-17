@@ -25,8 +25,8 @@ set counter += step
 counter
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
 //│   (type $plus_impl (func (param $lhs (ref null any)) (param $rhs (ref null any)) (result (ref null any))))
 //│   (type $entry (func (result (ref null any))))
 //│   (import "system" "plus_impl" (func $plus_impl (type $plus_impl)))
@@ -49,10 +49,10 @@ unit
 ()
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $Unit (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $Unit_typeinfo (sub $TypeInfoBase (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $Unit (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $Unit_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $entry (func (result (ref $Unit))))
 //│   (import "repl" "Unit_typeinfo" (global $Unit_typeinfo (ref $Unit_typeinfo)))
 //│   (import "repl" "Unit$inst" (global $Unit (mut (ref null $Unit))))
@@ -74,10 +74,10 @@ fun idI32(n: Int32): Int32 = n
 val copied: Int32 = idI32(typed)
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $Unit_typeinfo (sub $TypeInfoBase (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Unit (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $Unit_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Unit (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
 //│   (type $Unit_init (func (param $this (ref $Unit)) (result (ref $Unit))))
 //│   (type $Unit_ctor (func (result (ref $Unit))))
 //│   (type $entry (func (result (ref null any))))
@@ -85,7 +85,6 @@ val copied: Int32 = idI32(typed)
 //│   (import "repl" "typed" (global $typed (mut i32)))
 //│   (global $copied (export "copied") (mut i32) (i32.const 0))
 //│   (global $Unit_typeinfo (export "Unit_typeinfo") (ref $Unit_typeinfo) (struct.new $Unit_typeinfo
-//│     (i32.const 1)
 //│     (ref.null $TypeInfoBase)))
 //│   (global $Unit$inst (export "Unit$inst") (mut (ref null $Unit)) (ref.null $Unit))
 //│   (func $Unit_init (type $Unit_init) (param $this (ref $Unit)) (result (ref $Unit))
@@ -97,6 +96,8 @@ val copied: Int32 = idI32(typed)
 //│     (block (result (ref $Unit))
 //│       (local.set $this
 //│         (struct.new $Unit
+//│           (i32.const 0)
+//│           (i32.const 1)
 //│           (global.get $Unit_typeinfo)))
 //│       (drop
 //│         (call $Unit_init
@@ -124,8 +125,8 @@ val copied: Int32 = idI32(typed)
 idI32(typed)
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
 //│   (type $entry (func (result i32)))
 //│   (import "repl" "typed" (global $typed (mut i32)))
 //│   (func $entry (export "entry") (type $entry) (result i32)

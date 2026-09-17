@@ -22,15 +22,15 @@ fun callF(a: A) = a.f(5)
 callF(B())
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $A (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $B (sub $A (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $A (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $B (sub $A (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
 //│   (type $virtual2 (func (param $this (ref $A)) (param $arg1 (ref null any)) (result (ref null any))))
-//│   (type $A_typeinfo (sub $TypeInfoBase (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
+//│   (type $A_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
 //│   (type $A_init (func (param $this (ref $A)) (result (ref $A))))
 //│   (type $A_ctor (func (result (ref $A))))
-//│   (type $B_typeinfo (sub $A_typeinfo (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
+//│   (type $B_typeinfo (sub $A_typeinfo (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
 //│   (type $B_init (func (param $this (ref $B)) (result (ref $B))))
 //│   (type $B_ctor (func (result (ref $B))))
 //│   (type $callF (func (param $a (ref $A)) (result (ref null any))))
@@ -40,11 +40,9 @@ callF(B())
 //│   (import "system" "plus_impl" (func $plus_impl (type $plus_impl)))
 //│   (import "system" "times_impl" (func $times_impl (type $times_impl)))
 //│   (global $A_typeinfo (export "A_typeinfo") (ref $A_typeinfo) (struct.new $A_typeinfo
-//│     (i32.const 1)
 //│     (ref.null $TypeInfoBase)
 //│     (ref.func $A_f)))
 //│   (global $B_typeinfo (export "B_typeinfo") (ref $B_typeinfo) (struct.new $B_typeinfo
-//│     (i32.const 2)
 //│     (global.get $A_typeinfo)
 //│     (ref.func $B_f)))
 //│   (func $A_init (type $A_init) (param $this (ref $A)) (result (ref $A))
@@ -56,6 +54,8 @@ callF(B())
 //│     (block (result (ref $A))
 //│       (local.set $this
 //│         (struct.new $A
+//│           (i32.const 0)
+//│           (i32.const 1)
 //│           (global.get $A_typeinfo)))
 //│       (drop
 //│         (call $A_init
@@ -81,6 +81,8 @@ callF(B())
 //│     (block (result (ref $B))
 //│       (local.set $this
 //│         (struct.new $B
+//│           (i32.const 0)
+//│           (i32.const 2)
 //│           (global.get $B_typeinfo)))
 //│       (drop
 //│         (call $B_init
@@ -181,26 +183,24 @@ fun callPrim(a: V): Int32 = a.f(n32)
 callPrim(W())
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $V (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $W (sub $V (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $V (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $W (sub $V (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
 //│   (type $virtual2 (func (param $this (ref $V)) (param $arg1 i32) (result i32)))
-//│   (type $V_typeinfo (sub $TypeInfoBase (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
+//│   (type $V_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
 //│   (type $V_init (func (param $this (ref $V)) (result (ref $V))))
 //│   (type $V_ctor (func (result (ref $V))))
-//│   (type $W_typeinfo (sub $V_typeinfo (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
+//│   (type $W_typeinfo (sub $V_typeinfo (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
 //│   (type $W_init (func (param $this (ref $W)) (result (ref $W))))
 //│   (type $W_ctor (func (result (ref $W))))
 //│   (type $callPrim (func (param $a (ref $V)) (result i32)))
 //│   (type $entry (func (result i32)))
 //│   (global $n32 (export "n32") (mut i32) (i32.const 0))
 //│   (global $V_typeinfo (export "V_typeinfo") (ref $V_typeinfo) (struct.new $V_typeinfo
-//│     (i32.const 1)
 //│     (ref.null $TypeInfoBase)
 //│     (ref.func $V_f)))
 //│   (global $W_typeinfo (export "W_typeinfo") (ref $W_typeinfo) (struct.new $W_typeinfo
-//│     (i32.const 2)
 //│     (global.get $V_typeinfo)
 //│     (ref.func $W_f)))
 //│   (func $V_init (type $V_init) (param $this (ref $V)) (result (ref $V))
@@ -212,6 +212,8 @@ callPrim(W())
 //│     (block (result (ref $V))
 //│       (local.set $this
 //│         (struct.new $V
+//│           (i32.const 0)
+//│           (i32.const 1)
 //│           (global.get $V_typeinfo)))
 //│       (drop
 //│         (call $V_init
@@ -234,6 +236,8 @@ callPrim(W())
 //│     (block (result (ref $W))
 //│       (local.set $this
 //│         (struct.new $W
+//│           (i32.const 0)
+//│           (i32.const 2)
 //│           (global.get $W_typeinfo)))
 //│       (drop
 //│         (call $W_init
@@ -306,10 +310,10 @@ class M2() extends M1() with
   fun f(m: Int32): Int = 0
 M2().f(1)
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Int' at an unrelated type 'Int32'
-//│ ║  l.307: 	M2().f(1)
+//│ ║  l.311: 	M2().f(1)
 //│ ╙──       	       ^
 //│ ╔══[COMPILATION ERROR] Overriding method `f` declares result as `(ref null i31)`, but the method it overrides declares `i32`
-//│ ║  l.306: 	  fun f(m: Int32): Int = 0
+//│ ║  l.310: 	  fun f(m: Int32): Int = 0
 //│ ╙──       	  ^^^^^^^^^^^^^^^^^^^^^^^^
 
 
@@ -322,7 +326,7 @@ class N2() extends N1() with
 N2().g(1)
 //│ ═══[COMPILATION ERROR] Cannot use a value of type 'Int' at an unrelated type 'Int32'
 //│ ╔══[COMPILATION ERROR] Overriding method `g` declares parameter 1 as `(ref null any)`, but the method it overrides declares `i32`
-//│ ║  l.321: 	  fun g(m): Int32 = 0
+//│ ║  l.325: 	  fun g(m): Int32 = 0
 //│ ╙──       	  ^^^^^^^^^^^^^^^^^^^
 
 
@@ -349,25 +353,23 @@ fun readChild(c: Child): Child = c.get()
 readChild(new Child())
 //│ Wat:
 //│ (module
-//│   (type $TypeInfoBase (sub (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)))))
-//│   (type $Object (sub (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $Parent (sub $Object (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
-//│   (type $Child (sub $Parent (struct (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $Parent (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $Child (sub $Parent (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
 //│   (type $virtual1 (func (param $this (ref $Parent)) (result (ref null any))))
-//│   (type $Parent_typeinfo (sub $TypeInfoBase (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual1))))))
+//│   (type $Parent_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual1))))))
 //│   (type $Parent_init (func (param $this (ref $Parent)) (result (ref $Parent))))
 //│   (type $Parent_ctor (func (result (ref $Parent))))
-//│   (type $Child_typeinfo (sub $Parent_typeinfo (struct (field $$tag i32) (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual1))))))
+//│   (type $Child_typeinfo (sub $Parent_typeinfo (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual1))))))
 //│   (type $Child_init (func (param $this (ref $Child)) (result (ref $Child))))
 //│   (type $Child_ctor (func (result (ref $Child))))
 //│   (type $readChild (func (param $c (ref $Child)) (result (ref $Child))))
 //│   (type $entry (func (result (ref $Child))))
 //│   (global $Parent_typeinfo (export "Parent_typeinfo") (ref $Parent_typeinfo) (struct.new $Parent_typeinfo
-//│     (i32.const 1)
 //│     (ref.null $TypeInfoBase)
 //│     (ref.func $Parent_get)))
 //│   (global $Child_typeinfo (export "Child_typeinfo") (ref $Child_typeinfo) (struct.new $Child_typeinfo
-//│     (i32.const 2)
 //│     (global.get $Parent_typeinfo)
 //│     (ref.func $Child_get)))
 //│   (func $Parent_init (type $Parent_init) (param $this (ref $Parent)) (result (ref $Parent))
@@ -379,6 +381,8 @@ readChild(new Child())
 //│     (block (result (ref $Parent))
 //│       (local.set $this
 //│         (struct.new $Parent
+//│           (i32.const 0)
+//│           (i32.const 1)
 //│           (global.get $Parent_typeinfo)))
 //│       (drop
 //│         (call $Parent_init
@@ -401,6 +405,8 @@ readChild(new Child())
 //│     (block (result (ref $Child))
 //│       (local.set $this
 //│         (struct.new $Child
+//│           (i32.const 0)
+//│           (i32.const 2)
 //│           (global.get $Child_typeinfo)))
 //│       (drop
 //│         (call $Child_init
