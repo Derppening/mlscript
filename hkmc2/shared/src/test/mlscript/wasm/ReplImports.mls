@@ -79,7 +79,7 @@ val copied: Int32 = idI32(typed)
 //│   (type $Unit_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Unit (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
 //│   (type $Unit_init (func (param $this (ref $Unit)) (result (ref $Unit))))
-//│   (type $Unit_ctor (func (result (ref $Unit))))
+//│   (type $Unit_ctor (func (param $$refcount i32) (result (ref $Unit))))
 //│   (type $entry (func (result (ref null any))))
 //│   (type $start (func))
 //│   (import "repl" "typed" (global $typed (mut i32)))
@@ -91,12 +91,12 @@ val copied: Int32 = idI32(typed)
 //│     (return
 //│       (ref.cast (ref $Unit)
 //│         (local.get $this))))
-//│   (func $Unit_Unit (type $Unit_ctor) (result (ref $Unit))
+//│   (func $Unit_Unit (type $Unit_ctor) (param $$refcount i32) (result (ref $Unit))
 //│     (local $this (ref $Unit))
 //│     (block (result (ref $Unit))
 //│       (local.set $this
 //│         (struct.new $Unit
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Unit_typeinfo)))
 //│       (drop
@@ -106,7 +106,8 @@ val copied: Int32 = idI32(typed)
 //│         (local.get $this))))
 //│   (func $start (type $start)
 //│     (global.set $Unit$inst
-//│       (call $Unit_Unit)))
+//│       (call $Unit_Unit
+//│         (i32.const 0))))
 //│   (func $entry (export "entry") (type $entry) (result (ref null any))
 //│     (block (result (ref null $Unit))
 //│       (global.set $copied

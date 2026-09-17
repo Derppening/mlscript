@@ -20,7 +20,7 @@ useBox(id(new Box(42)))
 //│   (type $Box (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $v (mut (ref null i31))))))
 //│   (type $Box_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Box_init (func (param $this (ref $Box)) (param $v (ref null i31)) (result (ref $Box))))
-//│   (type $Box_ctor (func (param $v (ref null i31)) (result (ref $Box))))
+//│   (type $Box_ctor (func (param $$refcount i32) (param $v (ref null i31)) (result (ref $Box))))
 //│   (type $id (func (param $a (ref null any)) (result (ref null any))))
 //│   (type $useBox (func (param $b (ref $Box)) (result (ref null i31))))
 //│   (type $entry (func (result (ref null i31))))
@@ -34,12 +34,12 @@ useBox(id(new Box(42)))
 //│       (return
 //│         (ref.cast (ref $Box)
 //│           (local.get $this)))))
-//│   (func $Box_ctor (export "Box") (type $Box_ctor) (param $v (ref null i31)) (result (ref $Box))
+//│   (func $Box_ctor (export "Box") (type $Box_ctor) (param $$refcount i32) (param $v (ref null i31)) (result (ref $Box))
 //│     (local $this (ref $Box))
 //│     (block (result (ref $Box))
 //│       (local.set $this
 //│         (struct.new $Box
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Box_typeinfo)
 //│           (ref.null i31)))
@@ -63,6 +63,7 @@ useBox(id(new Box(42)))
 //│     (block (result (ref null i31))
 //│       (local.set $tmp
 //│         (call $Box_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 42))))
 //│       (local.set $tmp1
@@ -152,10 +153,10 @@ wasm.ref.i31(wasm.i32.const(7))
 :noInline
 wasm.ref.i31(id(wasm.i32.const(7)))
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Int32' at an unrelated type 'rsc? Unknown'
-//│ ║  l.153: 	wasm.ref.i31(id(wasm.i32.const(7)))
+//│ ║  l.154: 	wasm.ref.i31(id(wasm.i32.const(7)))
 //│ ╙──       	                ^^^^^^^^^^^^^^^^^
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc? Unknown' at an unrelated type 'Int32'
-//│ ║  l.153: 	wasm.ref.i31(id(wasm.i32.const(7)))
+//│ ║  l.154: 	wasm.ref.i31(id(wasm.i32.const(7)))
 //│ ╙──       	             ^^^^^^^^^^^^^^^^^^^^^
 //│ ═══[COMPILATION ERROR] Cannot cast a Wasm value of type `i32` to `(ref null any)` in a different type hierarchy
 //│ ═══[COMPILATION ERROR] Operand #1 of wasm intrinsic 'ref.i31' must be of type 'Int32'
@@ -180,7 +181,7 @@ unpack(toObj())
 :e
 fun test: Function = id
 //│ ╔══[COMPILATION ERROR] Returning function instances is not supported
-//│ ║  l.181: 	fun test: Function = id
+//│ ║  l.182: 	fun test: Function = id
 //│ ╙──       	                     ^^
 
 :fixme
@@ -222,7 +223,7 @@ fun test: Function = castToA(123)
 :e
 castToA(wasm.i32.const(123))
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Int32' at an unrelated type 'rsc? Unknown'
-//│ ║  l.223: 	castToA(wasm.i32.const(123))
+//│ ║  l.224: 	castToA(wasm.i32.const(123))
 //│ ╙──       	        ^^^^^^^^^^^^^^^^^^^
 //│ Wasm result:
 //│ = 123

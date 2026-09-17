@@ -15,7 +15,7 @@ a.A#get() + A(2).get()
 //│   (type $A (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))))))
 //│   (type $A_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $A_init (func (param $this (ref $A)) (param $x (ref null any)) (result (ref $A))))
-//│   (type $A_ctor (func (param $x (ref null any)) (result (ref $A))))
+//│   (type $A_ctor (func (param $$refcount i32) (param $x (ref null any)) (result (ref $A))))
 //│   (type $A_get (func (param $this (ref $A)) (result (ref null any))))
 //│   (type $plus_impl (func (param $lhs (ref null any)) (param $rhs (ref null any)) (result (ref null any))))
 //│   (type $entry (func (result (ref null any))))
@@ -31,12 +31,12 @@ a.A#get() + A(2).get()
 //│       (return
 //│         (ref.cast (ref $A)
 //│           (local.get $this)))))
-//│   (func $A_ctor (export "A") (type $A_ctor) (param $x (ref null any)) (result (ref $A))
+//│   (func $A_ctor (export "A") (type $A_ctor) (param $$refcount i32) (param $x (ref null any)) (result (ref $A))
 //│     (local $this (ref $A))
 //│     (block (result (ref $A))
 //│       (local.set $this
 //│         (struct.new $A
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $A_typeinfo)
 //│           (ref.null any)))
@@ -57,6 +57,7 @@ a.A#get() + A(2).get()
 //│     (block (result (ref null any))
 //│       (global.set $a
 //│         (call $A_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 1))))
 //│       (local.set $tmp
@@ -65,6 +66,7 @@ a.A#get() + A(2).get()
 //│             (global.get $a))))
 //│       (local.set $tmp1
 //│         (call $A_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 2))))
 //│       (local.set $tmp2
@@ -182,7 +184,7 @@ let d = Counter(c.Counter#get())
 :todo
 d.Counter#inc().Counter#double().Counter#get()
 //│ ╔══[COMPILATION ERROR] Cannot find variable `d` (VarSymbol) in local or global scope.
-//│ ║  l.179: 	let d = Counter(c.Counter#get())
+//│ ║  l.181: 	let d = Counter(c.Counter#get())
 //│ ╙──       	    ^
 //│ /!!!\ Uncaught error: java.lang.Exception: Internal Error: Missing type definition for symbol `member:Counter`
 
@@ -203,7 +205,7 @@ class A(val x) with
   fun get() = x
 A(1).get
 //│ ╔══[COMPILATION ERROR] `member:get` is neither a field access nor a callable method
-//│ ║  l.204: 	A(1).get
+//│ ║  l.206: 	A(1).get
 //│ ╙──       	    ^^^^
 
 
@@ -220,7 +222,7 @@ Prim(0).take(n32)
 //│   (type $Prim (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $v (mut (ref null any))))))
 //│   (type $Prim_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Prim_init (func (param $this (ref $Prim)) (param $v (ref null any)) (result (ref $Prim))))
-//│   (type $Prim_ctor (func (param $v (ref null any)) (result (ref $Prim))))
+//│   (type $Prim_ctor (func (param $$refcount i32) (param $v (ref null any)) (result (ref $Prim))))
 //│   (type $Prim_take (func (param $this (ref $Prim)) (param $m i32) (result i32)))
 //│   (type $entry (func (result i32)))
 //│   (global $n32 (export "n32") (mut i32) (i32.const 0))
@@ -234,12 +236,12 @@ Prim(0).take(n32)
 //│       (return
 //│         (ref.cast (ref $Prim)
 //│           (local.get $this)))))
-//│   (func $Prim_ctor (export "Prim") (type $Prim_ctor) (param $v (ref null any)) (result (ref $Prim))
+//│   (func $Prim_ctor (export "Prim") (type $Prim_ctor) (param $$refcount i32) (param $v (ref null any)) (result (ref $Prim))
 //│     (local $this (ref $Prim))
 //│     (block (result (ref $Prim))
 //│       (local.set $this
 //│         (struct.new $Prim
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Prim_typeinfo)
 //│           (ref.null any)))
@@ -262,6 +264,7 @@ Prim(0).take(n32)
 //│         (local.get $tmp))
 //│       (local.set $tmp1
 //│         (call $Prim_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 0))))
 //│       (return

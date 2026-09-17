@@ -32,10 +32,10 @@ c.Parent#x + (c is Parent)
 //│   (type $Child (sub $Parent (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))) (field $y (mut (ref null any))))))
 //│   (type $Parent_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Parent_init (func (param $this (ref $Parent)) (param $x (ref null any)) (result (ref $Parent))))
-//│   (type $Parent_ctor (func (param $x (ref null any)) (result (ref $Parent))))
+//│   (type $Parent_ctor (func (param $$refcount i32) (param $x (ref null any)) (result (ref $Parent))))
 //│   (type $Child_typeinfo (sub $Parent_typeinfo (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Child_init (func (param $this (ref $Child)) (param $y (ref null any)) (result (ref $Child))))
-//│   (type $Child_ctor (func (param $y (ref null any)) (result (ref $Child))))
+//│   (type $Child_ctor (func (param $$refcount i32) (param $y (ref null any)) (result (ref $Child))))
 //│   (type $plus_impl (func (param $lhs (ref null any)) (param $rhs (ref null any)) (result (ref null any))))
 //│   (type $entry (func (result (ref null any))))
 //│   (import "system" "plus_impl" (func $plus_impl (type $plus_impl)))
@@ -52,12 +52,12 @@ c.Parent#x + (c is Parent)
 //│       (return
 //│         (ref.cast (ref $Parent)
 //│           (local.get $this)))))
-//│   (func $Parent_ctor (export "Parent") (type $Parent_ctor) (param $x (ref null any)) (result (ref $Parent))
+//│   (func $Parent_ctor (export "Parent") (type $Parent_ctor) (param $$refcount i32) (param $x (ref null any)) (result (ref $Parent))
 //│     (local $this (ref $Parent))
 //│     (block (result (ref $Parent))
 //│       (local.set $this
 //│         (struct.new $Parent
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Parent_typeinfo)
 //│           (ref.null any)))
@@ -85,12 +85,12 @@ c.Parent#x + (c is Parent)
 //│       (return
 //│         (ref.cast (ref $Child)
 //│           (local.get $this)))))
-//│   (func $Child_ctor (export "Child") (type $Child_ctor) (param $y (ref null any)) (result (ref $Child))
+//│   (func $Child_ctor (export "Child") (type $Child_ctor) (param $$refcount i32) (param $y (ref null any)) (result (ref $Child))
 //│     (local $this (ref $Child))
 //│     (block (result (ref $Child))
 //│       (local.set $this
 //│         (struct.new $Child
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 2)
 //│           (global.get $Child_typeinfo)
 //│           (ref.null any)
@@ -109,6 +109,7 @@ c.Parent#x + (c is Parent)
 //│     (block
 //│       (global.set $c
 //│         (call $Child_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 2))))
 //│       (block $match
@@ -269,7 +270,7 @@ class B
 class A extends B
 class B extends A
 //│ ╔══[COMPILATION ERROR] Inheritance cycles are not supported.
-//│ ║  l.269: 	class A extends B
+//│ ║  l.270: 	class A extends B
 //│ ╙──       	^^^^^^^^^^^^^^^^^
 
 

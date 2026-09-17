@@ -151,7 +151,7 @@ class Foo(val a)
 //│   (type $Foo (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $a (mut (ref null any))))))
 //│   (type $Foo_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Foo_init (func (param $this (ref $Foo)) (param $a (ref null any)) (result (ref $Foo))))
-//│   (type $Foo_ctor (func (param $a (ref null any)) (result (ref $Foo))))
+//│   (type $Foo_ctor (func (param $$refcount i32) (param $a (ref null any)) (result (ref $Foo))))
 //│   (type $entry (func (result (ref null any))))
 //│   (global $Foo_typeinfo (export "Foo_typeinfo") (ref $Foo_typeinfo) (struct.new $Foo_typeinfo
 //│     (ref.null $TypeInfoBase)))
@@ -163,12 +163,12 @@ class Foo(val a)
 //│       (return
 //│         (ref.cast (ref $Foo)
 //│           (local.get $this)))))
-//│   (func $Foo_ctor (export "Foo") (type $Foo_ctor) (param $a (ref null any)) (result (ref $Foo))
+//│   (func $Foo_ctor (export "Foo") (type $Foo_ctor) (param $$refcount i32) (param $a (ref null any)) (result (ref $Foo))
 //│     (local $this (ref $Foo))
 //│     (block (result (ref $Foo))
 //│       (local.set $this
 //│         (struct.new $Foo
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Foo_typeinfo)
 //│           (ref.null any)))
@@ -183,6 +183,7 @@ class Foo(val a)
 //│     (block (result (ref null any))
 //│       (local.set $tmp
 //│         (call $Foo_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 42))))
 //│       (return
@@ -216,10 +217,10 @@ getX(Foo(Bar(42)))
 //│   (type $Foo (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $bar (mut (ref null $Bar))))))
 //│   (type $Bar_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Bar_init (func (param $this (ref $Bar)) (param $x (ref null any)) (result (ref $Bar))))
-//│   (type $Bar_ctor (func (param $x (ref null any)) (result (ref $Bar))))
+//│   (type $Bar_ctor (func (param $$refcount i32) (param $x (ref null any)) (result (ref $Bar))))
 //│   (type $Foo_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Foo_init (func (param $this (ref $Foo)) (param $bar (ref $Bar)) (result (ref $Foo))))
-//│   (type $Foo_ctor (func (param $bar (ref $Bar)) (result (ref $Foo))))
+//│   (type $Foo_ctor (func (param $$refcount i32) (param $bar (ref $Bar)) (result (ref $Foo))))
 //│   (type $getX (func (param $f (ref $Foo)) (result (ref null any))))
 //│   (type $entry (func (result (ref null any))))
 //│   (global $Bar_typeinfo (export "Bar_typeinfo") (ref $Bar_typeinfo) (struct.new $Bar_typeinfo
@@ -234,12 +235,12 @@ getX(Foo(Bar(42)))
 //│       (return
 //│         (ref.cast (ref $Bar)
 //│           (local.get $this)))))
-//│   (func $Bar_ctor (export "Bar") (type $Bar_ctor) (param $x (ref null any)) (result (ref $Bar))
+//│   (func $Bar_ctor (export "Bar") (type $Bar_ctor) (param $$refcount i32) (param $x (ref null any)) (result (ref $Bar))
 //│     (local $this (ref $Bar))
 //│     (block (result (ref $Bar))
 //│       (local.set $this
 //│         (struct.new $Bar
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Bar_typeinfo)
 //│           (ref.null any)))
@@ -257,12 +258,12 @@ getX(Foo(Bar(42)))
 //│       (return
 //│         (ref.cast (ref $Foo)
 //│           (local.get $this)))))
-//│   (func $Foo_ctor (export "Foo") (type $Foo_ctor) (param $bar (ref $Bar)) (result (ref $Foo))
+//│   (func $Foo_ctor (export "Foo") (type $Foo_ctor) (param $$refcount i32) (param $bar (ref $Bar)) (result (ref $Foo))
 //│     (local $this (ref $Foo))
 //│     (block (result (ref $Foo))
 //│       (local.set $this
 //│         (struct.new $Foo
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 2)
 //│           (global.get $Foo_typeinfo)
 //│           (ref.null $Bar)))
@@ -284,10 +285,12 @@ getX(Foo(Bar(42)))
 //│     (block (result (ref null any))
 //│       (local.set $tmp
 //│         (call $Bar_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 42))))
 //│       (local.set $tmp1
 //│         (call $Foo_ctor
+//│           (i32.const 0)
 //│           (ref.cast (ref $Bar)
 //│             (local.get $tmp))))
 //│       (return
@@ -325,7 +328,7 @@ class Foo(val x) with
 //│   (type $Foo (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))) (field $y (mut (ref null any))))))
 //│   (type $Foo_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Foo_init (func (param $this (ref $Foo)) (param $x (ref null any)) (result (ref $Foo))))
-//│   (type $Foo_ctor (func (param $x (ref null any)) (result (ref $Foo))))
+//│   (type $Foo_ctor (func (param $$refcount i32) (param $x (ref null any)) (result (ref $Foo))))
 //│   (type $entry (func (result (ref null any))))
 //│   (global $Foo_typeinfo (export "Foo_typeinfo") (ref $Foo_typeinfo) (struct.new $Foo_typeinfo
 //│     (ref.null $TypeInfoBase)))
@@ -341,12 +344,12 @@ class Foo(val x) with
 //│       (return
 //│         (ref.cast (ref $Foo)
 //│           (local.get $this)))))
-//│   (func $Foo_ctor (export "Foo") (type $Foo_ctor) (param $x (ref null any)) (result (ref $Foo))
+//│   (func $Foo_ctor (export "Foo") (type $Foo_ctor) (param $$refcount i32) (param $x (ref null any)) (result (ref $Foo))
 //│     (local $this (ref $Foo))
 //│     (block (result (ref $Foo))
 //│       (local.set $this
 //│         (struct.new $Foo
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Foo_typeinfo)
 //│           (ref.null any)
@@ -362,6 +365,7 @@ class Foo(val x) with
 //│     (block (result (ref null any))
 //│       (local.set $tmp
 //│         (call $Foo_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 42))))
 //│       (return
@@ -386,7 +390,7 @@ O.y
 //│   (type $O (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))) (field $y (mut (ref null any))))))
 //│   (type $O_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $O_init (func (param $this (ref $O)) (result (ref $O))))
-//│   (type $O_ctor (func (result (ref $O))))
+//│   (type $O_ctor (func (param $$refcount i32) (result (ref $O))))
 //│   (type $entry (func (result (ref null any))))
 //│   (type $start (func))
 //│   (global $O_typeinfo (export "O_typeinfo") (ref $O_typeinfo) (struct.new $O_typeinfo
@@ -405,12 +409,12 @@ O.y
 //│       (return
 //│         (ref.cast (ref $O)
 //│           (local.get $this)))))
-//│   (func $O_ctor (type $O_ctor) (result (ref $O))
+//│   (func $O_ctor (type $O_ctor) (param $$refcount i32) (result (ref $O))
 //│     (local $this (ref $O))
 //│     (block (result (ref $O))
 //│       (local.set $this
 //│         (struct.new $O
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $O_typeinfo)
 //│           (ref.null any)
@@ -422,7 +426,8 @@ O.y
 //│         (local.get $this))))
 //│   (func $start (type $start)
 //│     (global.set $O$inst
-//│       (call $O_ctor)))
+//│       (call $O_ctor
+//│         (i32.const 0))))
 //│   (func $entry (export "entry") (type $entry) (result (ref null any))
 //│     (return
 //│       (struct.get $O $y
@@ -442,7 +447,7 @@ fun bar() = 42
 fun foo() = bar
 foo()()
 //│ ╔══[COMPILATION ERROR] Returning function instances is not supported
-//│ ║  l.442: 	fun foo() = bar
+//│ ║  l.447: 	fun foo() = bar
 //│ ╙──       	            ^^^
 
 
@@ -454,8 +459,8 @@ fun takeTop(m: Int32) = m
 takeTop(1)
 //│ ═══[COMPILATION ERROR] Cannot use a value of type 'Int32' at an unrelated type 'rsc? Unknown'
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Int' at an unrelated type 'Int32'
-//│ ║  l.454: 	takeTop(1)
+//│ ║  l.459: 	takeTop(1)
 //│ ╙──       	        ^
 //│ ╔══[COMPILATION ERROR] Wasm function `takeTop` expects result to have type `(ref null any)`, but got `i32`
-//│ ║  l.453: 	fun takeTop(m: Int32) = m
+//│ ║  l.458: 	fun takeTop(m: Int32) = m
 //│ ╙──       	^^^^^^^^^^^^^^^^^^^^^^^^^

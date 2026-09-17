@@ -256,7 +256,7 @@ wasm.f64.add(Boxed(wasm.i64.const(1), wasm.f64.const(1.5)).f, wasm.f64.const(0.2
 //│   (type $Boxed (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $i (mut i64)) (field $f (mut f64)))))
 //│   (type $Boxed_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Boxed_init (func (param $this (ref $Boxed)) (param $i i64) (param $f f64) (result (ref $Boxed))))
-//│   (type $Boxed_ctor (func (param $i i64) (param $f f64) (result (ref $Boxed))))
+//│   (type $Boxed_ctor (func (param $$refcount i32) (param $i i64) (param $f f64) (result (ref $Boxed))))
 //│   (type $entry (func (result f64)))
 //│   (global $Boxed_typeinfo (export "Boxed_typeinfo") (ref $Boxed_typeinfo) (struct.new $Boxed_typeinfo
 //│     (ref.null $TypeInfoBase)))
@@ -271,12 +271,12 @@ wasm.f64.add(Boxed(wasm.i64.const(1), wasm.f64.const(1.5)).f, wasm.f64.const(0.2
 //│       (return
 //│         (ref.cast (ref $Boxed)
 //│           (local.get $this)))))
-//│   (func $Boxed_ctor (export "Boxed") (type $Boxed_ctor) (param $i i64) (param $f f64) (result (ref $Boxed))
+//│   (func $Boxed_ctor (export "Boxed") (type $Boxed_ctor) (param $$refcount i32) (param $i i64) (param $f f64) (result (ref $Boxed))
 //│     (local $this (ref $Boxed))
 //│     (block (result (ref $Boxed))
 //│       (local.set $this
 //│         (struct.new $Boxed
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Boxed_typeinfo)
 //│           (i64.const 0)
@@ -300,6 +300,7 @@ wasm.f64.add(Boxed(wasm.i64.const(1), wasm.f64.const(1.5)).f, wasm.f64.const(0.2
 //│         (f64.const 1.5))
 //│       (local.set $tmp2
 //│         (call $Boxed_ctor
+//│           (i32.const 0)
 //│           (local.get $tmp)
 //│           (local.get $tmp1)))
 //│       (local.set $tmp3

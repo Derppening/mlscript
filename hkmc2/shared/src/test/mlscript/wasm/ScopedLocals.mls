@@ -149,7 +149,7 @@ class Foo(val a, val b)
 //│   (type $Foo (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $a (mut (ref null any))) (field $b (mut (ref null any))))))
 //│   (type $Foo_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Foo_init (func (param $this (ref $Foo)) (param $a (ref null any)) (param $b (ref null any)) (result (ref $Foo))))
-//│   (type $Foo_ctor (func (param $a (ref null any)) (param $b (ref null any)) (result (ref $Foo))))
+//│   (type $Foo_ctor (func (param $$refcount i32) (param $a (ref null any)) (param $b (ref null any)) (result (ref $Foo))))
 //│   (type $entry (func (result (ref null any))))
 //│   (global $Foo_typeinfo (export "Foo_typeinfo") (ref $Foo_typeinfo) (struct.new $Foo_typeinfo
 //│     (ref.null $TypeInfoBase)))
@@ -164,12 +164,12 @@ class Foo(val a, val b)
 //│       (return
 //│         (ref.cast (ref $Foo)
 //│           (local.get $this)))))
-//│   (func $Foo_ctor (export "Foo") (type $Foo_ctor) (param $a (ref null any)) (param $b (ref null any)) (result (ref $Foo))
+//│   (func $Foo_ctor (export "Foo") (type $Foo_ctor) (param $$refcount i32) (param $a (ref null any)) (param $b (ref null any)) (result (ref $Foo))
 //│     (local $this (ref $Foo))
 //│     (block (result (ref $Foo))
 //│       (local.set $this
 //│         (struct.new $Foo
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Foo_typeinfo)
 //│           (ref.null any)
@@ -186,6 +186,7 @@ class Foo(val a, val b)
 //│     (block (result (ref null any))
 //│       (local.set $tmp
 //│         (call $Foo_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 42))
 //│           (ref.i31

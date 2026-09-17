@@ -17,10 +17,10 @@ Bar.y
 //│   (type $Bar (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $y (mut (ref null any))))))
 //│   (type $Foo_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Foo_init (func (param $this (ref $Foo)) (result (ref $Foo))))
-//│   (type $Foo_ctor (func (result (ref $Foo))))
+//│   (type $Foo_ctor (func (param $$refcount i32) (result (ref $Foo))))
 //│   (type $Bar_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Bar_init (func (param $this (ref $Bar)) (result (ref $Bar))))
-//│   (type $Bar_ctor (func (result (ref $Bar))))
+//│   (type $Bar_ctor (func (param $$refcount i32) (result (ref $Bar))))
 //│   (type $entry (func (result (ref null any))))
 //│   (type $start (func))
 //│   (global $Foo_typeinfo (export "Foo_typeinfo") (ref $Foo_typeinfo) (struct.new $Foo_typeinfo
@@ -38,12 +38,12 @@ Bar.y
 //│       (return
 //│         (ref.cast (ref $Foo)
 //│           (local.get $this)))))
-//│   (func $Foo_ctor (type $Foo_ctor) (result (ref $Foo))
+//│   (func $Foo_ctor (type $Foo_ctor) (param $$refcount i32) (result (ref $Foo))
 //│     (local $this (ref $Foo))
 //│     (block (result (ref $Foo))
 //│       (local.set $this
 //│         (struct.new $Foo
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Foo_typeinfo)
 //│           (ref.null any)))
@@ -61,12 +61,12 @@ Bar.y
 //│       (return
 //│         (ref.cast (ref $Bar)
 //│           (local.get $this)))))
-//│   (func $Bar_ctor (type $Bar_ctor) (result (ref $Bar))
+//│   (func $Bar_ctor (type $Bar_ctor) (param $$refcount i32) (result (ref $Bar))
 //│     (local $this (ref $Bar))
 //│     (block (result (ref $Bar))
 //│       (local.set $this
 //│         (struct.new $Bar
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 2)
 //│           (global.get $Bar_typeinfo)
 //│           (ref.null any)))
@@ -78,9 +78,11 @@ Bar.y
 //│   (func $start (type $start)
 //│     (block
 //│       (global.set $Foo$inst
-//│         (call $Foo_ctor))
+//│         (call $Foo_ctor
+//│           (i32.const 0)))
 //│       (global.set $Bar$inst
-//│         (call $Bar_ctor))))
+//│         (call $Bar_ctor
+//│           (i32.const 0)))))
 //│   (func $entry (export "entry") (type $entry) (result (ref null any))
 //│     (return
 //│       (struct.get $Bar $y

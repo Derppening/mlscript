@@ -49,10 +49,10 @@ if Bar(true) is
 //│   (type $Baz (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $z (mut (ref null any))))))
 //│   (type $Bar_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Bar_init (func (param $this (ref $Bar)) (param $y (ref null any)) (result (ref $Bar))))
-//│   (type $Bar_ctor (func (param $y (ref null any)) (result (ref $Bar))))
+//│   (type $Bar_ctor (func (param $$refcount i32) (param $y (ref null any)) (result (ref $Bar))))
 //│   (type $Baz_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
 //│   (type $Baz_init (func (param $this (ref $Baz)) (param $z (ref null any)) (result (ref $Baz))))
-//│   (type $Baz_ctor (func (param $z (ref null any)) (result (ref $Baz))))
+//│   (type $Baz_ctor (func (param $$refcount i32) (param $z (ref null any)) (result (ref $Baz))))
 //│   (type $entry (func (result (ref null any))))
 //│   (global $Bar_typeinfo (export "Bar_typeinfo") (ref $Bar_typeinfo) (struct.new $Bar_typeinfo
 //│     (ref.null $TypeInfoBase)))
@@ -66,12 +66,12 @@ if Bar(true) is
 //│       (return
 //│         (ref.cast (ref $Bar)
 //│           (local.get $this)))))
-//│   (func $Bar_ctor (export "Bar") (type $Bar_ctor) (param $y (ref null any)) (result (ref $Bar))
+//│   (func $Bar_ctor (export "Bar") (type $Bar_ctor) (param $$refcount i32) (param $y (ref null any)) (result (ref $Bar))
 //│     (local $this (ref $Bar))
 //│     (block (result (ref $Bar))
 //│       (local.set $this
 //│         (struct.new $Bar
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Bar_typeinfo)
 //│           (ref.null any)))
@@ -89,12 +89,12 @@ if Bar(true) is
 //│       (return
 //│         (ref.cast (ref $Baz)
 //│           (local.get $this)))))
-//│   (func $Baz_ctor (export "Baz") (type $Baz_ctor) (param $z (ref null any)) (result (ref $Baz))
+//│   (func $Baz_ctor (export "Baz") (type $Baz_ctor) (param $$refcount i32) (param $z (ref null any)) (result (ref $Baz))
 //│     (local $this (ref $Baz))
 //│     (block (result (ref $Baz))
 //│       (local.set $this
 //│         (struct.new $Baz
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 2)
 //│           (global.get $Baz_typeinfo)
 //│           (ref.null any)))
@@ -118,6 +118,7 @@ if Bar(true) is
 //│     (block
 //│       (local.set $scrut
 //│         (call $Bar_ctor
+//│           (i32.const 0)
 //│           (ref.i31
 //│             (i32.const 1))))
 //│       (block $match

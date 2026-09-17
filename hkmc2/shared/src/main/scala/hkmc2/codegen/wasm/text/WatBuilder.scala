@@ -306,6 +306,10 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
   private val tagFieldSym: TermSymbol =
     TermSymbol(syntax.ImmutVal, owner = N, Ident("$tag"), erasedType = S(ErasedType.Int))
 
+  /** Synthetic leading constructor parameter carrying the initial `$refcount` of the instance being created. */
+  private val refcountParamSym: VarSymbol =
+    VarSymbol(Ident("$refcount"), erasedType = S(ErasedType.Primitive(PrimitiveType.Int32)))
+
   /** Synthetic field symbol for the direct-parent RTTI reference used by runtime subtype checks. */
   private val parentFieldSym: TermSymbol = TermSymbol(syntax.MutVal, owner = N, Ident("$parent"), erasedType = N)
 
@@ -555,7 +559,7 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
 
     val ctorCall = call(
       funcidx = ctx.getFunc_!(clsLikeDefn.sym),
-      operands = Seq.empty,
+      operands = Seq(initialRefcount(rsc = false)),
       returnTypes = Seq(Result(globalTy)),
     )
     ctx.addSingletonInitAction(global.set(globalIdx, ctorCall))
@@ -932,6 +936,21 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
     )
     defn.auxParams.head
 
+  /** Returns the parameter list of the Wasm constructor function: [[refcountParamSym]] followed by the parameters of
+    * [[classCtorParamList]], which are forwarded to the init function.
+    *
+    * The initial reference count is a parameter rather than written by the caller after construction, so that the
+    * object header is already correct while the init function runs.
+    */
+  private def wasmCtorParamList(defn: ClsLikeDefn): ParamList =
+    val pl = classCtorParamList(defn)
+    pl.copy(params = semantics.Param.simple(refcountParamSym) :: pl.params)
+
+  /** Returns the constructor argument for the initial reference count of an instance. */
+  private def initialRefcount(rsc: Bool): Expr =
+    // TODO: A resource instance starts with a single reference until reference counting is implemented.
+    i32.const(if rsc then 1 else 0)
+
   /** Declares one top-level class init function. */
   private def predeclareClassInit(defn: ClsLikeDefn)(using Raise): Unit =
     val typeIdx = ctx.getType_!(defn.sym)
@@ -952,7 +971,7 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
   /** Declares one top-level class constructor. */
   private def predeclareClassConstructor(defn: ClsLikeDefn)(using Raise): Unit =
     val typeIdx = ctx.getType_!(defn.sym)
-    val ctorParams = classCtorParamList(defn).params.map: p =>
+    val ctorParams = wasmCtorParamList(defn).params.map: p =>
       p.sym -> SymIdx(p.sym.nme)
     val ctorExportName = defn.sym
       .optionIf: sym =>
@@ -1824,7 +1843,9 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
                     extraInfo = S(fun.toString),
                   )
               val baseTypeInfo = ctx.getTypeInfo_!(ctx.getFuncTypeUse_!(baseFuncIdx).typeIdx)
-              val wasmArgs = castArgsToParams(args.map(argument), baseTypeInfo)
+              // Calling a class (`C(...)` without `new`) creates a non-resource instance through its constructor.
+              val refcountArg = Option.when(l.asClsOrMod.isDefined)(initialRefcount(rsc = false))
+              val wasmArgs = castArgsToParams(refcountArg.toSeq ++ args.map(argument), baseTypeInfo)
 
               call(
                 funcidx = baseFuncIdx,
@@ -2000,7 +2021,7 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
         lastWords(s"Missing type definition for class constructor ${ctorClsBlkSym.toString}")
       val ctorClsTypeIdx = ctx.getType(ctorClsBlkSym).getOrElse:
         lastWords(s"Missing class definition for class ${ctorClsBlkSym.toString}")
-      val ctorArgs = castArgsToParams(as.map(argument), ctorTypeIdx)
+      val ctorArgs = castArgsToParams(initialRefcount(rsc = false) +: as.map(argument), ctorTypeIdx)
       call(funcidx = ctorFuncIdx, operands = ctorArgs, Seq(Result(RefType(ctorClsTypeIdx, nullable = false))))
 
     case Tuple(mut, elems) =>
@@ -2307,14 +2328,14 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
                   val tagValue = typeinfo.objectTag getOrElse:
                     lastWords(s"Expected class ${clsLikeDefn.sym} to have an object tag")
                   softAssert(tagValue <= 0xFFFF, s"object tag $tagValue of ${clsLikeDefn.sym} does not fit in `i16`")
-                  val instanceFields = typeinfo.compType match
+                  def instanceFields(refcount: Expr): Seq[Expr] = typeinfo.compType match
                     case struct: StructType =>
                       softAssert(
                         struct.fields.take(3).map(_._1) == Seq(refcountFieldSym, tagFieldSym, typeInfoFieldSym),
                         s"Expected instance struct for ${clsLikeDefn.sym} to start with the object header",
                       )
                       struct.fields.map:
-                        case (sym, _) if sym eq refcountFieldSym => i32.const(0)
+                        case (sym, _) if sym eq refcountFieldSym => refcount
                         case (sym, _) if sym eq tagFieldSym => i32.const(tagValue)
                         case (sym, _) if sym eq typeInfoFieldSym => getClassTypeInfoGlobal(clsLikeDefn.sym).get
                         case (_, field) => defaultStructFieldValue(field)
@@ -2322,16 +2343,18 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
                       lastWords(s"Expected struct type for ${clsLikeDefn.sym}, found ${other.toWat.mkString()}")
 
                   val initFuncRef = initFuncSym(clsLikeDefn.sym)
-                  val (ctorCode, ctorFnCtx) = genFuncBody(ctorParamList :: Nil, thisSym = N):
+                  val (ctorCode, ctorFnCtx) = genFuncBody(wasmCtorParamList(clsLikeDefn) :: Nil, thisSym = N):
                     val thisVar = bindCtorThis(clsLikeDefn.isym)
                     val initCall = call(
                       funcidx = ctx.getFunc_!(initFuncRef),
                       operands = local.get(thisVar, RefType(typeref, nullable = false)) +:
-                        funcCtx.params.map((_, nme) => getLocalAnyref(LocalIdx(nme))),
+                        funcCtx.params.collect:
+                          case (sym, nme) if !(sym eq refcountParamSym) => getLocalAnyref(LocalIdx(nme)),
                       returnTypes = Seq(Result(RefType(typeref, nullable = false))),
                     )
+                    val refcount = local.get(funcCtx.lookupLocal_!(refcountParamSym, N), I32Type)
                     Seq(
-                      local.set(thisVar, struct.`new`(typeref, instanceFields)),
+                      local.set(thisVar, struct.`new`(typeref, instanceFields(refcount))),
                       drop(initCall),
                       `return`(S(local.get(thisVar, RefType(typeref, nullable = false)))),
                     ).mergeAsBlock_!

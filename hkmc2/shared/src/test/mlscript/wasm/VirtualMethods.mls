@@ -29,10 +29,10 @@ callF(B())
 //│   (type $virtual2 (func (param $this (ref $A)) (param $arg1 (ref null any)) (result (ref null any))))
 //│   (type $A_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
 //│   (type $A_init (func (param $this (ref $A)) (result (ref $A))))
-//│   (type $A_ctor (func (result (ref $A))))
+//│   (type $A_ctor (func (param $$refcount i32) (result (ref $A))))
 //│   (type $B_typeinfo (sub $A_typeinfo (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
 //│   (type $B_init (func (param $this (ref $B)) (result (ref $B))))
-//│   (type $B_ctor (func (result (ref $B))))
+//│   (type $B_ctor (func (param $$refcount i32) (result (ref $B))))
 //│   (type $callF (func (param $a (ref $A)) (result (ref null any))))
 //│   (type $plus_impl (func (param $lhs (ref null any)) (param $rhs (ref null any)) (result (ref null any))))
 //│   (type $times_impl (func (param $lhs (ref null any)) (param $rhs (ref null any)) (result (ref null any))))
@@ -49,12 +49,12 @@ callF(B())
 //│     (return
 //│       (ref.cast (ref $A)
 //│         (local.get $this))))
-//│   (func $A_ctor (export "A") (type $A_ctor) (result (ref $A))
+//│   (func $A_ctor (export "A") (type $A_ctor) (param $$refcount i32) (result (ref $A))
 //│     (local $this (ref $A))
 //│     (block (result (ref $A))
 //│       (local.set $this
 //│         (struct.new $A
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $A_typeinfo)))
 //│       (drop
@@ -76,12 +76,12 @@ callF(B())
 //│       (return
 //│         (ref.cast (ref $B)
 //│           (local.get $this)))))
-//│   (func $B_ctor (export "B") (type $B_ctor) (result (ref $B))
+//│   (func $B_ctor (export "B") (type $B_ctor) (param $$refcount i32) (result (ref $B))
 //│     (local $this (ref $B))
 //│     (block (result (ref $B))
 //│       (local.set $this
 //│         (struct.new $B
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 2)
 //│           (global.get $B_typeinfo)))
 //│       (drop
@@ -117,7 +117,8 @@ callF(B())
 //│     (local $receiver (ref null any))
 //│     (block (result (ref null any))
 //│       (local.set $tmp
-//│         (call $B_ctor))
+//│         (call $B_ctor
+//│           (i32.const 0)))
 //│       (local.set $a
 //│         (ref.cast (ref $A)
 //│           (local.get $tmp)))
@@ -190,10 +191,10 @@ callPrim(W())
 //│   (type $virtual2 (func (param $this (ref $V)) (param $arg1 i32) (result i32)))
 //│   (type $V_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
 //│   (type $V_init (func (param $this (ref $V)) (result (ref $V))))
-//│   (type $V_ctor (func (result (ref $V))))
+//│   (type $V_ctor (func (param $$refcount i32) (result (ref $V))))
 //│   (type $W_typeinfo (sub $V_typeinfo (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual2))))))
 //│   (type $W_init (func (param $this (ref $W)) (result (ref $W))))
-//│   (type $W_ctor (func (result (ref $W))))
+//│   (type $W_ctor (func (param $$refcount i32) (result (ref $W))))
 //│   (type $callPrim (func (param $a (ref $V)) (result i32)))
 //│   (type $entry (func (result i32)))
 //│   (global $n32 (export "n32") (mut i32) (i32.const 0))
@@ -207,12 +208,12 @@ callPrim(W())
 //│     (return
 //│       (ref.cast (ref $V)
 //│         (local.get $this))))
-//│   (func $V_ctor (export "V") (type $V_ctor) (result (ref $V))
+//│   (func $V_ctor (export "V") (type $V_ctor) (param $$refcount i32) (result (ref $V))
 //│     (local $this (ref $V))
 //│     (block (result (ref $V))
 //│       (local.set $this
 //│         (struct.new $V
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $V_typeinfo)))
 //│       (drop
@@ -231,12 +232,12 @@ callPrim(W())
 //│       (return
 //│         (ref.cast (ref $W)
 //│           (local.get $this)))))
-//│   (func $W_ctor (export "W") (type $W_ctor) (result (ref $W))
+//│   (func $W_ctor (export "W") (type $W_ctor) (param $$refcount i32) (result (ref $W))
 //│     (local $this (ref $W))
 //│     (block (result (ref $W))
 //│       (local.set $this
 //│         (struct.new $W
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 2)
 //│           (global.get $W_typeinfo)))
 //│       (drop
@@ -273,7 +274,8 @@ callPrim(W())
 //│       (global.set $n32
 //│         (local.get $tmp))
 //│       (local.set $tmp1
-//│         (call $W_ctor))
+//│         (call $W_ctor
+//│           (i32.const 0)))
 //│       (local.set $a
 //│         (ref.cast (ref $V)
 //│           (local.get $tmp1)))
@@ -310,10 +312,10 @@ class M2() extends M1() with
   fun f(m: Int32): Int = 0
 M2().f(1)
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Int' at an unrelated type 'Int32'
-//│ ║  l.311: 	M2().f(1)
+//│ ║  l.313: 	M2().f(1)
 //│ ╙──       	       ^
 //│ ╔══[COMPILATION ERROR] Overriding method `f` declares result as `(ref null i31)`, but the method it overrides declares `i32`
-//│ ║  l.310: 	  fun f(m: Int32): Int = 0
+//│ ║  l.312: 	  fun f(m: Int32): Int = 0
 //│ ╙──       	  ^^^^^^^^^^^^^^^^^^^^^^^^
 
 
@@ -326,7 +328,7 @@ class N2() extends N1() with
 N2().g(1)
 //│ ═══[COMPILATION ERROR] Cannot use a value of type 'Int' at an unrelated type 'Int32'
 //│ ╔══[COMPILATION ERROR] Overriding method `g` declares parameter 1 as `(ref null any)`, but the method it overrides declares `i32`
-//│ ║  l.325: 	  fun g(m): Int32 = 0
+//│ ║  l.327: 	  fun g(m): Int32 = 0
 //│ ╙──       	  ^^^^^^^^^^^^^^^^^^^
 
 
@@ -360,10 +362,10 @@ readChild(new Child())
 //│   (type $virtual1 (func (param $this (ref $Parent)) (result (ref null any))))
 //│   (type $Parent_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual1))))))
 //│   (type $Parent_init (func (param $this (ref $Parent)) (result (ref $Parent))))
-//│   (type $Parent_ctor (func (result (ref $Parent))))
+//│   (type $Parent_ctor (func (param $$refcount i32) (result (ref $Parent))))
 //│   (type $Child_typeinfo (sub $Parent_typeinfo (struct (field $$parent (ref null $TypeInfoBase)) (field $slot0 (mut (ref null $virtual1))))))
 //│   (type $Child_init (func (param $this (ref $Child)) (result (ref $Child))))
-//│   (type $Child_ctor (func (result (ref $Child))))
+//│   (type $Child_ctor (func (param $$refcount i32) (result (ref $Child))))
 //│   (type $readChild (func (param $c (ref $Child)) (result (ref $Child))))
 //│   (type $entry (func (result (ref $Child))))
 //│   (global $Parent_typeinfo (export "Parent_typeinfo") (ref $Parent_typeinfo) (struct.new $Parent_typeinfo
@@ -376,12 +378,12 @@ readChild(new Child())
 //│     (return
 //│       (ref.cast (ref $Parent)
 //│         (local.get $this))))
-//│   (func $Parent_ctor (export "Parent") (type $Parent_ctor) (result (ref $Parent))
+//│   (func $Parent_ctor (export "Parent") (type $Parent_ctor) (param $$refcount i32) (result (ref $Parent))
 //│     (local $this (ref $Parent))
 //│     (block (result (ref $Parent))
 //│       (local.set $this
 //│         (struct.new $Parent
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 1)
 //│           (global.get $Parent_typeinfo)))
 //│       (drop
@@ -391,7 +393,8 @@ readChild(new Child())
 //│         (local.get $this))))
 //│   (func $Parent_get (type $virtual1) (param $this (ref $Parent)) (result (ref null any))
 //│     (return
-//│       (call $Parent_ctor)))
+//│       (call $Parent_ctor
+//│         (i32.const 0))))
 //│   (func $Child_init (type $Child_init) (param $this (ref $Child)) (result (ref $Child))
 //│     (block (result (ref $Child))
 //│       (drop
@@ -400,12 +403,12 @@ readChild(new Child())
 //│       (return
 //│         (ref.cast (ref $Child)
 //│           (local.get $this)))))
-//│   (func $Child_ctor (export "Child") (type $Child_ctor) (result (ref $Child))
+//│   (func $Child_ctor (export "Child") (type $Child_ctor) (param $$refcount i32) (result (ref $Child))
 //│     (local $this (ref $Child))
 //│     (block (result (ref $Child))
 //│       (local.set $this
 //│         (struct.new $Child
-//│           (i32.const 0)
+//│           (local.get $$refcount)
 //│           (i32.const 2)
 //│           (global.get $Child_typeinfo)))
 //│       (drop
@@ -415,7 +418,8 @@ readChild(new Child())
 //│         (local.get $this))))
 //│   (func $Child_get (type $virtual1) (param $this (ref $Parent)) (result (ref null any))
 //│     (return
-//│       (call $Child_ctor)))
+//│       (call $Child_ctor
+//│         (i32.const 0))))
 //│   (func $readChild (export "readChild") (type $readChild) (param $c (ref $Child)) (result (ref $Child))
 //│     (local $receiver (ref null any))
 //│     (return
@@ -435,7 +439,8 @@ readChild(new Child())
 //│     (local $tmp (ref $Child))
 //│     (block (result (ref $Child))
 //│       (local.set $tmp
-//│         (call $Child_ctor))
+//│         (call $Child_ctor
+//│           (i32.const 0)))
 //│       (return
 //│         (call $readChild
 //│           (local.get $tmp)))))
