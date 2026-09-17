@@ -1960,13 +1960,7 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
           extraInfo = S(dyn),
         )
 
-    case inst: Instantiate if inst.rsc =>
-      errExpr(
-        Ls(msg"WatBuilder::result for a resource Instantiate(...) is not implemented yet" -> r.toLoc),
-        extraInfo = S(r.toString),
-      )
-
-    case Instantiate(_, _, cls, argss) =>
+    case Instantiate(_, rsc, cls, argss) =>
       if argss.length > 1 then
         return errExpr(
           Ls(msg"WatBuilder::result for Instantiate(...) with multiple argument lists is not supported yet" -> r.toLoc),
@@ -1974,6 +1968,13 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
         )
       val as = argss.flatten
       cls match
+        // `globalThis.Error(...)` lowers to its payload rather than to an object with a header.
+        case Select(Value.This(sym), id) if rsc && (sym eq State.globalThisSymbol) && id.name == "Error" =>
+          return errExpr(
+            Ls(msg"WatBuilder::result for a resource Instantiate(...) of `globalThis.Error` is not supported yet" ->
+              r.toLoc),
+            extraInfo = S(r.toString),
+          )
         // TODO: Implement proper lowering for Errors with unit payloads.
         case Select(Value.This(sym), id) if (sym eq State.globalThisSymbol) && id.name == "Error" =>
           return as.headOption match
@@ -2021,7 +2022,7 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
         lastWords(s"Missing type definition for class constructor ${ctorClsBlkSym.toString}")
       val ctorClsTypeIdx = ctx.getType(ctorClsBlkSym).getOrElse:
         lastWords(s"Missing class definition for class ${ctorClsBlkSym.toString}")
-      val ctorArgs = castArgsToParams(initialRefcount(rsc = false) +: as.map(argument), ctorTypeIdx)
+      val ctorArgs = castArgsToParams(initialRefcount(rsc) +: as.map(argument), ctorTypeIdx)
       call(funcidx = ctorFuncIdx, operands = ctorArgs, Seq(Result(RefType(ctorClsTypeIdx, nullable = false))))
 
     case Tuple(mut, elems) =>

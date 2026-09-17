@@ -1,0 +1,97 @@
+
+:global
+:wasm
+
+
+// The constructor takes the initial `$refcount` ahead of the class parameters: `1` for `new rsc`, `0` otherwise.
+:wat
+class C(val x)
+let c = new rsc C(1)
+c.C#x
+//│ Wat:
+//│ (module
+//│   (type $TypeInfoBase (sub (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))))))
+//│   (type $C (sub $Object (struct (field $$refcount (mut i16)) (field $$tag i16) (field $$typeinfo (mut (ref $TypeInfoBase))) (field $x (mut (ref null any))))))
+//│   (type $C_typeinfo (sub $TypeInfoBase (struct (field $$parent (ref null $TypeInfoBase)))))
+//│   (type $C_init (func (param $this (ref $C)) (param $x (ref null any)) (result (ref $C))))
+//│   (type $C_ctor (func (param $$refcount i32) (param $x (ref null any)) (result (ref $C))))
+//│   (type $entry (func (result (ref null any))))
+//│   (global $c (export "c") (mut (ref null any)) (ref.null any))
+//│   (global $C_typeinfo (export "C_typeinfo") (ref $C_typeinfo) (struct.new $C_typeinfo
+//│     (ref.null $TypeInfoBase)))
+//│   (func $C_init (type $C_init) (param $this (ref $C)) (param $x (ref null any)) (result (ref $C))
+//│     (block (result (ref $C))
+//│       (struct.set $C $x
+//│         (local.get $this)
+//│         (local.get $x))
+//│       (return
+//│         (ref.cast (ref $C)
+//│           (local.get $this)))))
+//│   (func $C_ctor (export "C") (type $C_ctor) (param $$refcount i32) (param $x (ref null any)) (result (ref $C))
+//│     (local $this (ref $C))
+//│     (block (result (ref $C))
+//│       (local.set $this
+//│         (struct.new $C
+//│           (local.get $$refcount)
+//│           (i32.const 1)
+//│           (global.get $C_typeinfo)
+//│           (ref.null any)))
+//│       (drop
+//│         (call $C_init
+//│           (local.get $this)
+//│           (local.get $x)))
+//│       (return
+//│         (local.get $this))))
+//│   (func $entry (export "entry") (type $entry) (result (ref null any))
+//│     (block (result (ref null any))
+//│       (global.set $c
+//│         (call $C_ctor
+//│           (i32.const 1)
+//│           (ref.i31
+//│             (i32.const 1))))
+//│       (return
+//│         (struct.get $C $x
+//│           (ref.cast (ref $C)
+//│             (global.get $c))))))
+//│   (elem $C_init declare func $C_init)
+//│   (elem $C_ctor declare func $C_ctor)
+//│   (elem $entry declare func $entry))
+//│ Wasm result:
+//│ = 1
+
+
+class C(val x)
+let a = new C(1)
+let b = new rsc C(2)
+let d = C(3)
+a.C#x + b.C#x + d.C#x
+//│ Wasm result:
+//│ = 6
+
+
+// A subclass instance is created by the subclass constructor alone; the parent init does not touch the header.
+class A(val x)
+class B(val y) extends A(y + 1)
+let b = new rsc B(1)
+b.A#x + (b is A)
+//│ Wasm result:
+//│ = 3
+
+
+// A class from an earlier block is instantiated through its imported constructor.
+class D(val x)
+//│ Wasm result:
+//│ = {}
+
+let e = new rsc D(4)
+e.D#x
+//│ Wasm result:
+//│ = 4
+
+
+:ge
+throw new rsc Error("oops")
+//│ ╔══[COMPILATION ERROR] WatBuilder::result for a resource Instantiate(...) of `globalThis.Error` is not supported yet
+//│ ║  l.94: 	throw new rsc Error("oops")
+//│ ╙──      	              ^^^^^^^^^^^^
