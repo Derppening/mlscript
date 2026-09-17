@@ -70,6 +70,10 @@ private case object F64Type extends Type:
   def toWat: Document = doc"f64"
 private case object V128Type extends Type:
   def toWat: Document = doc"v128"
+private case object I8Type extends Type:
+  def toWat: Document = doc"i8"
+private case object I16Type extends Type:
+  def toWat: Document = doc"i16"
 private case object UnreachableType extends Type:
   def toWat: Document = throw UnsupportedOperationException(
     s"${toString} is a compiler-internal type and cannot be converted to WAT",
@@ -112,6 +116,15 @@ object HeapType:
 end HeapType
 type ValType = NumType | VecType | RefType
 
+/** Packed integer types, which may only appear as struct fields or array elements.
+  *
+  * Reading a packed field requires `struct.get_s` or `struct.get_u`, which extend its value to `i32`.
+  */
+type PackedType = I8Type.type | I16Type.type
+
+/** Types that a struct field or array element may be stored as. */
+type StorageType = ValType | PackedType
+
 /** A Wasm parameter clause. Appears in function signatures. */
 case class Param(id: SymIdx, valtype: ValType) extends ToWat:
   def toWat: Document =
@@ -138,7 +151,7 @@ case class FunctionType(sigType: SignatureType) extends ToWat:
     doc"(func${sigType.toWat.surroundUnlessEmpty(doc" ")})"
 
 /** A type representing a struct field. */
-case class Field(ty: ValType, mutable: Bool, id: Str) extends ToWat:
+case class Field(ty: StorageType, mutable: Bool, id: Str) extends ToWat:
   def toWat: Document =
     doc"(field $$$id ${if mutable then doc"(mut ${ty.toWat})" else ty.toWat})"
 

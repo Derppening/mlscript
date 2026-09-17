@@ -486,13 +486,32 @@ object Instructions:
       resultType = N,
     )
 
-    /** Creates a `struct.get` instruction. */
-    def get(index: FieldIdx, ref: Expr, ty: Type): FoldedInstr = FoldedInstr(
+    /** Creates a `struct.get` instruction. The field must not have a [[PackedType]]; use [[get_s]] or [[get_u]]. */
+    def get(index: FieldIdx, ref: Expr, ty: ValType): FoldedInstr = FoldedInstr(
       mnemonic = "struct.get",
       instrargs = Seq(ref.resultType.map(_.asInstanceOf[RefType].heapType).get, index),
       stackargs = Seq(ref),
       resultType = S(ty),
     )
+
+    /** Creates a `struct.get_s` or `struct.get_u` instruction, reading a field with a [[PackedType]] as an `i32`. */
+    def getPacked(index: FieldIdx, ref: Expr, signed: Bool): FoldedInstr = FoldedInstr(
+      mnemonic = s"struct.get_${if signed then 's' else 'u'}",
+      instrargs = Seq(
+        ref.resultType match
+          case S(refTy: RefType) => refTy.heapType
+          case other => lastWords(s"struct.get_${if signed then 's' else 'u'} expects a reference operand, found $other"),
+        index,
+      ),
+      stackargs = Seq(ref),
+      resultType = S(I32Type),
+    )
+
+    /** Creates a `struct.get_s` instruction. */
+    def get_s(index: FieldIdx, ref: Expr): FoldedInstr = getPacked(index, ref, true)
+
+    /** Creates a `struct.get_u` instruction. */
+    def get_u(index: FieldIdx, ref: Expr): FoldedInstr = getPacked(index, ref, false)
 
   end struct
 

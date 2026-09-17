@@ -39,13 +39,13 @@ extension (prim: PrimitiveType)
     case PrimitiveType.Float32 => F32Type
     case PrimitiveType.Float64 => F64Type
 
-extension (ty: ValType)
-  /** The neutral value of this Wasm value type, used to initialize a slot that has no explicit initializer, or `N` if
-    * it has none (a non-nullable reference) or the backend cannot build one yet (`v128`).
+extension (ty: StorageType)
+  /** The neutral value of this Wasm storage type, used to initialize a slot that has no explicit initializer, or `N`
+    * if it has none (a non-nullable reference) or the backend cannot build one yet (`v128`).
     */
   private[text] def zeroValue: Opt[Expr] = ty match
     case refTy: RefType => Option.when(refTy.nullable)(Instructions.ref.`null`(refTy.heapType))
-    case I32Type => S(Instructions.i32.const(0))
+    case I32Type | I8Type | I16Type => S(Instructions.i32.const(0))
     case I64Type => S(Instructions.i64.const(0))
     case F32Type => S(Instructions.f32.const(0))
     case F64Type => S(Instructions.f64.const(0))
@@ -1900,7 +1900,8 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
           val fieldidx = fieldSelect(selCls, selSym)
           val structInfo = ctx.getTypeInfo_!(selCls)
           val fieldTy = structInfo.compType match
-            case st: StructType => st.fieldsBySym(selSym).ty
+            // User-declared fields are never packed; only synthetic object-header fields are.
+            case st: StructType => st.fieldsBySym(selSym).ty.asValType_!
             case other => lastWords(s"Expected struct type for $selCls, found ${other.toWat.mkString()}")
           val getExpr = struct.get(
             fieldidx,
@@ -2202,7 +2203,7 @@ class WatBuilder(private val ctx: Ctx)(using TraceLogger, State) extends CodeBui
                 val fieldIdx = fieldSelect(ownerBlkMem, tsym)
                 val structInfo = ctx.getTypeInfo_!(ownerBlkMem)
                 val fieldType = structInfo.compType match
-                  case st: StructType => st.fieldsBySym(tsym).ty
+                  case st: StructType => st.fieldsBySym(tsym).ty.asValType_!
                   case other => lastWords(s"Expected struct type for $ownerBlkMem, found ${other.toWat.mkString()}")
                 val pCasted = castToValType(p, fieldType)
                 val assignInstr = struct.set(
