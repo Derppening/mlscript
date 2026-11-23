@@ -415,6 +415,10 @@ class BlockMemberSymbol(val nme: Str, val trees: Ls[TypeOrTermDef], val nameIsMe
     case t: Tree.TermDef /* if t.k is  */ => t
   def trmImplTree: Opt[Tree.TermDef] = trees.collectFirst:
     case t: Tree.TermDef if t.rhs.isDefined => t
+  /** The term declarations without a body that are not separate signatures, as `fun f(x: Int): Int`, `fun f`, or
+    * `val v`, in source order, if the member has a definition. */
+  def trmDeclsBesideImpl: Ls[Tree.TermDef] = if trmImplTree.isEmpty then Nil else trees.collect:
+    case t: Tree.TermDef if t.rhs.isEmpty && !t.isSeparateSignature => t
   
   def isParameterizedMethod: Bool = trmTree.exists(_.isParameterizedMethod)
   

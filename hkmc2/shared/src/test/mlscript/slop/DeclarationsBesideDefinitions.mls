@@ -1,0 +1,166 @@
+:.
+
+// A bodiless declaration other than a separate signature cannot be written next to its definition, in either order.
+// The declaration is reported and ignored.
+
+
+:e
+fun earlyParams(x: Int): Int
+fun earlyParams(x) = x
+earlyParams(1)
+//│ ╔══[COMPILATION ERROR] A declaration of 'earlyParams' cannot be written next to its definition
+//│ ║  l.+1: 	fun earlyParams(x: Int): Int
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+2: 	fun earlyParams(x) = x
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ = 1
+
+:e
+fun lateParams(x) = x
+fun lateParams(x: Int): Int
+lateParams(1)
+//│ ╔══[COMPILATION ERROR] A declaration of 'lateParams' cannot be written next to its definition
+//│ ║  l.+2: 	fun lateParams(x: Int): Int
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+1: 	fun lateParams(x) = x
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ = 1
+
+:e
+fun lateCurried(x) = x
+fun lateCurried(x: Int)(y: Int): Int
+lateCurried(1)
+//│ ╔══[COMPILATION ERROR] A declaration of 'lateCurried' cannot be written next to its definition
+//│ ║  l.+2: 	fun lateCurried(x: Int)(y: Int): Int
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+1: 	fun lateCurried(x) = x
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ = 1
+
+:e
+fun earlyBare
+fun earlyBare(x) = x
+earlyBare(1)
+//│ ╔══[COMPILATION ERROR] A declaration of 'earlyBare' cannot be written next to its definition
+//│ ║  l.+1: 	fun earlyBare
+//│ ║        	^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+2: 	fun earlyBare(x) = x
+//│ ║        	^^^^^^^^^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ = 1
+
+// Elaborating the late declaration would make it the member's definition, so `lateBare(1)` would call a function
+// without parameters.
+:e
+fun lateBare(x) = x
+fun lateBare
+lateBare(1)
+//│ ╔══[COMPILATION ERROR] A declaration of 'lateBare' cannot be written next to its definition
+//│ ║  l.+2: 	fun lateBare
+//│ ║        	^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+1: 	fun lateBare(x) = x
+//│ ║        	^^^^^^^^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ = 1
+
+:e
+val earlyBareVal
+val earlyBareVal = 1
+earlyBareVal
+//│ ╔══[COMPILATION ERROR] A declaration of 'earlyBareVal' cannot be written next to its definition
+//│ ║  l.+1: 	val earlyBareVal
+//│ ║        	^^^^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+2: 	val earlyBareVal = 1
+//│ ║        	^^^^^^^^^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ = 1
+//│ earlyBareVal = 1
+
+:e
+val lateBareVal = 1
+val lateBareVal
+lateBareVal
+//│ ╔══[COMPILATION ERROR] A declaration of 'lateBareVal' cannot be written next to its definition
+//│ ║  l.+2: 	val lateBareVal
+//│ ║        	^^^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+1: 	val lateBareVal = 1
+//│ ║        	^^^^^^^^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ = 1
+//│ lateBareVal = 1
+
+:e
+class KEarly with
+  fun k(x: Int): Int
+  fun k(x) = x
+(new KEarly).k(1)
+//│ ╔══[COMPILATION ERROR] A declaration of 'k' cannot be written next to its definition
+//│ ║  l.+2: 	  fun k(x: Int): Int
+//│ ║        	  ^^^^^^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+3: 	  fun k(x) = x
+//│ ║        	  ^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ = 1
+
+// The reported location excludes the modifier.
+:e
+class KLate with
+  fun k(x) = x
+  open fun k(x: Int): Int
+(new KLate).k(1)
+//│ ╔══[COMPILATION ERROR] A declaration of 'k' cannot be written next to its definition
+//│ ║  l.+3: 	  open fun k(x: Int): Int
+//│ ║        	       ^^^^^^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+2: 	  fun k(x) = x
+//│ ║        	  ^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ = 1
+
+:e
+declare fun declaredParams(x: Int): Int
+fun declaredParams(x) = x
+//│ ╔══[COMPILATION ERROR] A declaration of 'declaredParams' cannot be written next to its definition
+//│ ║  l.+1: 	declare fun declaredParams(x: Int): Int
+//│ ║        	        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+2: 	fun declaredParams(x) = x
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+
+// The skipped declaration still reports a malformed symbolic name.
+:e
+fun (class Lol) badSymbolic(x: Int): Int
+fun badSymbolic(x) = x
+badSymbolic(1)
+//│ ╔══[COMPILATION ERROR] A declaration of 'badSymbolic' cannot be written next to its definition
+//│ ║  l.+1: 	fun (class Lol) badSymbolic(x: Int): Int
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── defined here
+//│ ║  l.+2: 	fun badSymbolic(x) = x
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^
+//│ ╙── Only a signature without parameter lists (`fun f: T`) can be written apart from a definition
+//│ ╔══[COMPILATION ERROR] This type definition is not a valid symbolic name
+//│ ║  l.+1: 	fun (class Lol) badSymbolic(x: Int): Int
+//│ ╙──      	     ^^^^^^^^^
+//│ = 1
+
+
+// A separate signature is unaffected.
+fun separate: Int -> Int
+fun separate(x) = x
+separate(1)
+//│ = 1
+
+

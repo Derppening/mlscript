@@ -604,6 +604,11 @@ trait TermDefImpl extends TypeOrTermDef:
   def isParameterizedMethod: Bool =
     (k is Fun) && paramLists.length > 0
   
+  /** Whether this is a separate signature, as `fun f: Int -> Int` next to `fun f(x) = x`: a declaration with a
+    * result type, but no body and no parameter lists. */
+  def isSeparateSignature: Bool =
+    rhs.isEmpty && paramLists.isEmpty && annotatedResultType.isDefined
+  
 
 trait TypeOrTermDef extends Located:
   this: TypeDef | TermDef =>

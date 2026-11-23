@@ -2621,12 +2621,25 @@ extends Importer:
           raise(ErrorReport(msg"Multiple declarations of symbol '$name'" -> N ::
             decls.map(msg"declared here" -> _.toLoc)))
         val sig = decls.collectFirst:
-          case td
-            if td.annotatedResultType.isDefined
-            && td.paramLists.isEmpty
-            => td.annotatedResultType.get
+          case td if td.isSeparateSignature => td.annotatedResultType.get
         sig.foreach: sig =>
           newSignatureTrees += name -> sig
+        sym.trmImplTree.foreach: impl =>
+          // * Such a declaration would give the member a second `TermDefinition`, which the definition's replaces if
+          // * the declaration comes first, and which replaces the definition's if it comes last.
+          sym.trmDeclsBesideImpl.foreach: decl =>
+            raise:
+              ErrorReport:
+                msg"A declaration of '$name' cannot be written next to its definition" -> decl.toLoc
+                :: msg"defined here" -> impl.toLoc
+                :: msg"Only a signature without parameter lists (`fun f: T`) can be written apart from a definition"
+                  -> N
+                :: Nil
+    
+    /** Whether `td` is a declaration that the pre-pass rejects next to its member's definition. */
+    def rejectedBesideDefn(td: TermDef): Bool = td.name match
+      case R(id) => members.get(id.name).exists(_.trmDeclsBesideImpl.exists(_ is td))
+      case L(_) => false
     
     // TODO extract this into a separate method
     // * @param funs:
@@ -2654,6 +2667,15 @@ extends Importer:
       case Nil =>
         reportUnusedAnnotations
         (mkBlk(acc, N, hasResult), ctx)
+      // * Skipped with its annotations (see `rejectedBesideDefn`): elaborating it would give the member a second
+      // * `TermDefinition`.
+      case PossiblyAnnotated(_, td: TermDef) :: sts if rejectedBesideDefn(td) =>
+        // * Otherwise reported by the `TermDef` case.
+        td.symbName match
+        case S(L(d)) => raise(d)
+        case _ => ()
+        reportUnusedAnnotations
+        go(sts, Nil, acc)(N)
       // * Constructor blocks support no annotations: they are desugared into sibling classes
       // * (in `BlockImpl.desugStmts`), which ignores their annotations.
       case Constructor(Block(ctors)) :: sts =>
