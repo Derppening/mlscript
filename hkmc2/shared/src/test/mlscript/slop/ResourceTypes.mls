@@ -1358,6 +1358,53 @@ fun matchNew() = if new rsc P(1) is P(v) then v else 0
 //│ };
 //│ end
 
+// A class test exposes the tested subclass's fields of a resource value of its base class.
+class Base(val b: Int)
+class Derived(val d: P) extends Base(0)
+fun matchSub(x: rsc Base) = if x is Derived(d) then d.v else 0
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define matchSub⁰ as fun matchSub¹(x: rsc Base⁰): Int⁰ {
+//│   let d: P⁴, arg$Derived$0$: P⁴;
+//│   match x
+//│     Derived⁰ =>
+//│       set arg$Derived$0$ = x.d⁰;
+//│       set d = arg$Derived$0$;
+//│       return d.v³
+//│     else
+//│       return 0
+//│   end
+//│ };
+//│ define Base¹ as class Base⁰ {
+//│   val b⁰: Int⁰;
+//│   constructor Base²(b: Int⁰) {
+//│     define b⁰ as val b¹: Int⁰ = b;
+//│     end
+//│   }
+//│ };
+//│ define Derived¹ as class Derived⁰ extends Base⁰ {
+//│   val d¹: P⁴;
+//│   constructor Derived²(d: P⁴) { do super⁰(0); end; define d¹ as val d⁰: P⁴ = d; end }
+//│ };
+//│ end
+
+// Checked indexing reads the elements of a resource array.
+fun index(a: rsc Array[P]) = a.[0].v
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define index⁰ as fun index¹(a: rsc Array⁰): Int⁰ { return a.0.v³ }; end
+
+// A projection locates its member in the class of a resource receiver.
+class Holder(val h: P)
+fun project(x: rsc Holder) = x.Holder#h.v
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define project⁰ as fun project¹(x: rsc Holder⁰): Int⁰ {
+//│   return x.h².v³
+//│ };
+//│ define Holder¹ as class Holder⁰ {
+//│   val h³: P⁴;
+//│   constructor Holder²(h: P⁴) { define h³ as val h²: P⁴ = h; end }
+//│ };
+//│ end
+
 // A missing member is reported at the selection, as for a non-resource.
 :e
 fun selMissing() = (new rsc P(1)).nope
