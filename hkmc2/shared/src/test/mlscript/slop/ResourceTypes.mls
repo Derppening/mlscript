@@ -28,6 +28,8 @@ fun f(x: rsc C) = x
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
+// FIXME: The inferred result is a non-resource, as new-resolution shapes do not record resource modifiers.
+// A checked cast narrows the `rsc?` parameter to it, without an error.
 fun g(x: rsc? C) = x
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define g⁰ as fun g¹(x: rsc? C²): C² { return (x as! C²) }; end
@@ -120,6 +122,8 @@ fun o(x: rsc C | rsc D) = x
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
+// FIXME: The inferred result is a non-resource, as new-resolution shapes do not record resource modifiers.
+// A checked cast narrows the `rsc?` parameter to it, without an error.
 fun p(x: rsc C | D) = x
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define p⁰ as fun p¹(x: rsc? Object⁰): Object⁰ { return (x as! Object⁰) }; end
@@ -169,6 +173,8 @@ fun w(x: rsc C | rsc Int) = x
 
 // Widening into `rsc?` is free; narrowing back out is checked.
 
+// FIXME: The inferred result is a non-resource, as new-resolution shapes do not record resource modifiers.
+// A checked cast narrows the `rsc?` parameter to it, without an error.
 fun useMaybe(x: rsc? C) = x
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define useMaybe⁰ as fun useMaybe¹(x: rsc? C²): C² { return (x as! C²) }; end
@@ -195,6 +201,39 @@ fun r(x: rsc C) = useMaybe(x)
 fun s(x: rsc? C) = useRsc(x)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define s⁰ as fun s¹(x: rsc? C²): C² { return useRsc¹((x as! rsc C²)) }; end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+
+// A local variable without a type annotation takes the representation of the values bound to it.
+
+// FIXME: The inferred variable is a non-resource, as new-resolution shapes do not record resource modifiers.
+:todo
+fun letParam(x: rsc C) =
+  let y = x
+  y
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc C' at an unrelated type 'C'
+//│ ║  l.+2: 	  let y = x
+//│ ╙──      	      ^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define letParam⁰ as fun letParam¹(x: rsc C²): C² {
+//│   let y: C²;
+//│   throw "This code cannot be run as its compilation yielded an error."
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// FIXME: The inferred variable is a non-resource, as new-resolution shapes do not record resource modifiers.
+// A checked cast narrows the `rsc?` parameter to it, without an error.
+fun letMaybeParam(x: rsc? C) =
+  let y = x
+  y
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define letMaybeParam⁰ as fun letMaybeParam¹(x: rsc? C²): C² {
+//│   let y: C²;
+//│   set y = (x as! C²);
+//│   return y
+//│ };
+//│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 
@@ -255,6 +294,22 @@ fun mkMutNew() = new mut rsc C()
 //│ ╙──      	                 ^^^^^^^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define mkMutNew⁰ as fun mkMutNew¹(): C² {
+//│   throw "This code cannot be run as its compilation yielded an error."
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// FIXME: The inferred variable is a non-resource, as new-resolution shapes do not record resource modifiers.
+:todo
+fun letNew() =
+  let a = new rsc C()
+  a
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc C' at an unrelated type 'C'
+//│ ║  l.+2: 	  let a = new rsc C()
+//│ ╙──      	      ^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define letNew⁰ as fun letNew¹(): C² {
+//│   let a: C²;
 //│   throw "This code cannot be run as its compilation yielded an error."
 //│ };
 //│ end
