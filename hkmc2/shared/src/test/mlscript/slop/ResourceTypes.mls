@@ -1225,3 +1225,150 @@ fun rscPartialWasm(a) = rsc curriedWasm(a)
 //│ ╔══[COMPILATION ERROR] WASM functions require exactly one parameter list
 //│ ║  l.+1: 	fun curriedWasm(x)(y) = y
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^
+
+
+// Resolution looks through resource modifiers: a modifier changes a value's representation,
+// not its members, calls, class or type arguments. Each case resolves as its unmodified version.
+
+class P(val v: Int)
+class Cell[A](val value: A)
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define P² as class P⁴ {
+//│   val v²: Int⁰;
+//│   constructor P³(v: Int⁰) {
+//│     define v² as val v³: Int⁰ = v;
+//│     end
+//│   }
+//│ };
+//│ define Cell⁰ as class Cell² {
+//│   val value²: rsc? Unknown;
+//│   constructor Cell¹(value: rsc? Unknown) {
+//│     define value² as val value³: rsc? Unknown = value;
+//│     end
+//│   }
+//│ };
+//│ end
+
+// Calls through resource function values reach the function.
+fun curried(x)(y) = y
+fun callPartial() = (rsc curried(1))(2)
+fun callLam() = (rsc (x => x))(1)
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define curried² as fun curried³(x: rsc? Unknown)(y: rsc? Unknown): rsc? Unknown {
+//│   return y
+//│ };
+//│ define callPartial⁰ as fun callPartial¹(): Int⁰ {
+//│   let tmp: rsc Function⁰;
+//│   set tmp = rsc curried³(1);
+//│   return (tmp(2) as! Int⁰)
+//│ };
+//│ define callLam⁰ as fun callLam¹(): Int⁰ {
+//│   let lambda;
+//│   @rsc
+//│   define lambda as fun lambda⁵(x: Int⁰): Int⁰ { return x };
+//│   return lambda⁵(1)
+//│ };
+//│ end
+
+// Member selections on resource values.
+fun selNew() = (new rsc P(1)).v
+fun selParam(x: rsc P) = x.v
+fun selMaybeParam(x: rsc? P) = x.v
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define selNew⁰ as fun selNew¹(): Int⁰ {
+//│   let tmp: rsc P⁴;
+//│   set tmp = new rsc P⁴(1);
+//│   return tmp.v³
+//│ };
+//│ define selParam⁰ as fun selParam¹(x: rsc P⁴): Int⁰ {
+//│   return x.v³
+//│ };
+//│ define selMaybeParam⁰ as fun selMaybeParam¹(x: rsc? P⁴): Int⁰ { return x.v³ };
+//│ end
+
+// Type arguments flow through a resource instance of a generic class.
+fun selNewGeneric() = (new rsc Cell(new P(1))).value.v
+fun get[A](c: rsc? Cell[A]): A = c.value
+fun getNew() = get(new rsc Cell(new P(1))).v
+fun selGenericParam(c: rsc Cell[P]) = c.value.v
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define selNewGeneric⁰ as fun selNewGeneric¹(): Int⁰ {
+//│   let tmp: P⁴, tmp1: rsc Cell²;
+//│   set tmp = new P⁴(1);
+//│   set tmp1 = new rsc Cell²(tmp);
+//│   return tmp1.value³.v³
+//│ };
+//│ define get⁰ as fun get¹(c: rsc? Cell²): rsc? Unknown {
+//│   return c.value³
+//│ };
+//│ define getNew⁰ as fun getNew¹(): Int⁰ {
+//│   let tmp: P⁴, tmp1: rsc Cell², tmp2: rsc? Unknown;
+//│   set tmp = new P⁴(1);
+//│   set tmp1 = new rsc Cell²(tmp);
+//│   set tmp2 = get¹(tmp1);
+//│   return tmp2.v³
+//│ };
+//│ define selGenericParam⁰ as fun selGenericParam¹(c: rsc Cell²): Int⁰ { return c.value³.v³ };
+//│ end
+
+// Class tests and constructor patterns match resource values.
+fun matchUnion(x: rsc P | D) = if x is P then x.v else 0
+fun matchParam(x: rsc P) = if x is P(v) then v else 0
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define matchUnion⁰ as fun matchUnion¹(x: rsc? Object⁰): Int⁰ {
+//│   match x
+//│     P⁴ =>
+//│       return x.v³
+//│     else
+//│       return 0
+//│   end
+//│ };
+//│ define matchParam⁰ as fun matchParam¹(x: rsc P⁴): Int⁰ {
+//│   let v: Int⁰, arg$P$0$: Int⁰;
+//│   match x
+//│     P⁴ =>
+//│       set arg$P$0$ = x.v³;
+//│       set v = arg$P$0$;
+//│       return v
+//│     else
+//│       return 0
+//│   end
+//│ };
+//│ end
+
+// FIXME: The inferred scrutinee is a non-resource, as new-resolution shapes do not record resource modifiers.
+// Its binding asserts the scrutinee's representation, so the mismatch is an internal error.
+:todo
+fun matchNew() = if new rsc P(1) is P(v) then v else 0
+//│ ╔══[INTERNAL ERROR] A value of type 'rsc P' was expected to have type 'P'
+//│ ║  l.+1: 	fun matchNew() = if new rsc P(1) is P(v) then v else 0
+//│ ╙──      	                    ^^^^^^^^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define matchNew⁰ as fun matchNew¹(): Int⁰ {
+//│   let scrut: P⁴, v: Int⁰, arg$P$0$: Int⁰;
+//│   set scrut = new rsc P⁴(1);
+//│   match scrut
+//│     P⁴ =>
+//│       set arg$P$0$ = scrut.v³;
+//│       set v = arg$P$0$;
+//│       return v
+//│     else
+//│       return 0
+//│   end
+//│ };
+//│ end
+
+// A missing member is reported at the selection, as for a non-resource.
+:e
+fun selMissing() = (new rsc P(1)).nope
+//│ ╔══[COMPILATION ERROR] Resolution error in selection
+//│ ║  l.+1: 	fun selMissing() = (new rsc P(1)).nope
+//│ ║        	                   ^^^^^^^^^^^^^^^^^^^
+//│ ╟── Instance of class 'P' does not contain member 'nope'
+//│ ║  l.+1: 	fun selMissing() = (new rsc P(1)).nope
+//│ ╙──      	                    ^^^^^^^^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define selMissing⁰ as fun selMissing¹(): ? {
+//│   throw "This code cannot be run as its compilation yielded an error."
+//│ };
+//│ end
