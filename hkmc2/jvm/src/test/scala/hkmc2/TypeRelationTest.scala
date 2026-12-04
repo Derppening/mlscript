@@ -266,7 +266,7 @@ class TypeRelationTest extends AnyFunSuite:
     val scope = TermSymbol(Fun, N, Tree.Ident("owner"))
     val owner = ResolutionBoundary(scope)
     val captured = h.tpe(TypeShape.Reference(alias.resolution,
-      EntryMark(owner, N, NoMarks) :: Nil, Map.empty, TypeSubstitution.empty))
+      EntryMark(owner, N, NoMarks) :: Nil, Map.empty, TypeSubstitution.empty, N))
     val (argument, at) = h.parameter("A")
     val application = h.tpe(TypeShape.Applied(captured.resolution, List(TypeArgumentResolution.Type(at.resolution))))
     val (target, tt) = h.parameter("Target")

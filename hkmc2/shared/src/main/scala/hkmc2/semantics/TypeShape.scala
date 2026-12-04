@@ -139,10 +139,13 @@ object TypeShape:
   // An open type expression reached through a reference. Unlike Contextual,
   // its free binders still receive the observing declaration's substitution.
   // Qualified references retain the receiver's bindings and lexical path too.
-  final case class Reference(base: TypeResolution, marks: Ls[Marks], bindings: Map[VarSymbol, TypeArgument], instances: TypeSubstitution) extends TypeShape:
-    protected val valueHash: Int = ValueKey.hash(ValueKey.tag(this), base.hashCode, marks.hashCode, bindings.hashCode, instances.hashCode)
+  // `rsc` is the written resource modifier, as `Annot.Resource` reads it; `N` if none.
+  final case class Reference(base: TypeResolution, marks: Ls[Marks], bindings: Map[VarSymbol, TypeArgument], instances: TypeSubstitution,
+      rsc: Opt[Opt[Bool]]) extends TypeShape:
+    protected val valueHash: Int = ValueKey.hash(ValueKey.tag(this), base.hashCode, marks.hashCode, bindings.hashCode, instances.hashCode, rsc.hashCode)
     protected def sameValue(other: ValueKey): Bool = other match
-      case that: Reference => base == that.base && marks == that.marks && bindings == that.bindings && instances == that.instances
+      case that: Reference =>
+        base == that.base && marks == that.marks && bindings == that.bindings && instances == that.instances && rsc == that.rsc
       case _ => false
   object Unit extends TypeShape:
     override def toString: Str = "Unit"
@@ -212,7 +215,7 @@ final class TypeResolution(val source: Term, report: Ls[(Message, Opt[Loc])] => 
         if seen(resolution) then Nil else resolution.shapes.toList.flatMap:
           case Nominal(defn) => msg"candidate: ${defn.sym.describeKind}" -> defn.headerLoc :: Nil
           case Alias(symbol, _) => msg"candidate: ${symbol.describeKind}" -> symbol.defn.flatMap(_.headerLoc).orElse(symbol.toLoc) :: Nil
-          case Reference(base, _, _, _) => declarations(base, seen + resolution)
+          case Reference(base = base) => declarations(base, seen + resolution)
           case _ => Nil
       val candidates = source.withoutCaptures match
         case ref: Term.UnresolvedRef => ref.resolvedMembers.distinct.map: (prefix, member) =>
@@ -221,7 +224,7 @@ final class TypeResolution(val source: Term, report: Ls[(Message, Opt[Loc])] => 
       fail(msg"This type is ambiguous, as it has multiple resolved targets" -> source.toLoc :: candidates)
     shapes.foreachGrowing:
       case Alias(_, rhs) => rhs.foreach(_.validate(visited))
-      case Reference(base, _, _, _) => base.validate(visited)
+      case Reference(base = base) => base.validate(visited)
       case Applied(base, args) =>
         base.validate(visited)
         args.foreach(_.foreachType(_.validate(visited)))
@@ -232,7 +235,7 @@ final class TypeResolution(val source: Term, report: Ls[(Message, Opt[Loc])] => 
           base.shapes.toList match
             case Nominal(defn) :: Nil => check(defn.sym.nme, defn.tparams.length, defn.headerLoc)
             case Alias(symbol, _) :: Nil => symbol.defn.foreach(d => check(symbol.nme, d.tparams.length, d.headerLoc))
-            case Reference(inner, _, _, _) :: Nil => checkArity(inner, seen + base)
+            case Reference(base = inner) :: Nil => checkArity(inner, seen + base)
             case _ => ()
         checkArity(base, Set.empty)
       case Contextual(reference) => reference.tpe.resolution.validate(visited)

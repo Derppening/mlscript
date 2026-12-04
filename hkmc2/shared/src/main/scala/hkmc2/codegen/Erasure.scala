@@ -154,7 +154,7 @@ final class Erasure(root: Statement, report: Raise)(using Config, Ctx, State):
         case Union(left, right) :: Nil => ErasedType.union(erase(left, next, rsc), erase(right, next, rsc))
         case Intersection(left, right) :: Nil =>
           ErasedType.Intersection(erase(left, next, rsc) :: erase(right, next, rsc) :: Nil)
-        case Reference(base, _, _, _) :: Nil => erase(base, next, rsc)
+        case Reference(base = base) :: Nil => erase(base, next, rsc)
         case Applied(base, _) :: Nil => erase(base, next, rsc)
         case Function(_, _) :: Nil => ErasedType.Function(rsc)
         case Polymorphic(_, _, body) :: Nil => erase(body, next, rsc)

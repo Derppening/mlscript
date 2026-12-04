@@ -96,7 +96,7 @@ class NewResolver:
               rctx.state.selectedTypes(key) = base
               selectInto(symbol, base.publish)
               base
-            result.publish(TypeShape.Reference(base, shape.markss, bindings, instances))
+            result.publish(TypeShape.Reference(base, shape.markss, bindings, instances, N))
         def reject(shape: Shape)(using ResolutionContext): Unit =
           result.fail(msg"${shape.describe.capitalize} cannot be used as a type" -> shape.toLoc :: Nil)
           result.publish(TypeShape.Abstract)
@@ -125,11 +125,11 @@ class NewResolver:
           // parameters still retain their actual value-scope crossings.
           case Capture(base, _: TypeAliasSymbol) => typeResolution(base).listen(result.publish)
           case Capture(base, thru) => result.publish(TypeShape.Reference(typeResolution(base),
-            EntryMark(ResolutionBoundary(thru), N, NoMarks) :: Nil, Map.empty, TypeSubstitution.empty))
+            EntryMark(ResolutionBoundary(thru), N, NoMarks) :: Nil, Map.empty, TypeSubstitution.empty, N))
           // Resource modifiers change representation, not member resolution. Retain a
           // transparent graph edge so erasure can read the modifier at its own source node.
-          case Annotated(Annot.Resource(_), target) =>
-            result.publish(TypeShape.Reference(typeResolution(target), Nil, Map.empty, TypeSubstitution.empty))
+          case Annotated(Annot.Resource(rsc), target) =>
+            result.publish(TypeShape.Reference(typeResolution(target), Nil, Map.empty, TypeSubstitution.empty, S(rsc)))
           case TyApp(base, args) =>
             rctx.recordAppliedTypeArguments(base.withoutCaptures, args.length)
             result.publish(TypeShape.Applied(typeResolution(base), args.map(typeArgumentResolution)))
@@ -238,7 +238,7 @@ class NewResolver:
     @tailrec
     def loop(base: TypeResolution, seen: Set[TypeResolution]): Opt[TypeShape] =
       if seen(base) then N else base.currentShapes.toList match
-        case TypeShape.Reference(inner, _, _, _) :: Nil => loop(inner, seen + base)
+        case TypeShape.Reference(base = inner) :: Nil => loop(inner, seen + base)
         case shape :: Nil => S(shape)
         case _ => N
     loop(base, Set.empty)
@@ -358,7 +358,7 @@ class NewResolver:
                 val bound = symbol.defn.get.tparams.map(_.sym).toSet
                 rhs.foreach(edge(_, bound))
                 if throughReferences && omitsArguments(res, bound.size) then direct = union(direct, useScope(res))
-              case TypeShape.Reference(base, _, bindings, instances) =>
+              case TypeShape.Reference(base = base, bindings = bindings, instances = instances) =>
                 edge(base, bindings.keySet)
                 bindings.values.foreach(_.foreachBound(reference))
                 if throughReferences then
@@ -428,7 +428,7 @@ class NewResolver:
     */
   private[semantics] def foreachTypeComponent(shape: TypeShape)(visit: TypeResolution => Unit)(using ResolutionContext): Unit = shape match
     case TypeShape.Alias(_, rhs) => rhs.foreach(visit)
-    case TypeShape.Reference(base, _, _, _) => visit(base)
+    case TypeShape.Reference(base = base) => visit(base)
     case TypeShape.Applied(base, args) => visit(base); args.foreach(_.foreachType(visit))
     case TypeShape.Tuple(fields) => fields.foreach(field => visit(field.tpe))
     case TypeShape.Record(_, fields) => fields.foreach((_, field) => field.foreachType(visit))
@@ -494,7 +494,7 @@ class NewResolver:
           def follow(child: TypeResolution): Unit = checkGuarded(child, next)
           res.currentShapes.foreachGrowing:
             case TypeShape.Alias(_, rhs) => rhs.foreach(follow)
-            case TypeShape.Reference(base, _, _, _) => follow(base)
+            case TypeShape.Reference(base = base) => follow(base)
             case TypeShape.Applied(base, args) =>
               follow(base)
               typeApplicationTarget(base) match
