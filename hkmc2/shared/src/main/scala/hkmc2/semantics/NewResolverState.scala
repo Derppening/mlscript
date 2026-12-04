@@ -308,6 +308,8 @@ final class NewResolverState(val owner: Elaborator.State):
     new Cache(_.appliedTypeTemplates, identity)
   val contextualTypes: Cache[ContextualType, DeclaredType] =
     new Cache(_.contextualTypes, identity)
+  val resourceTypes: Cache[ResourceType, DeclaredType] =
+    new Cache(_.resourceTypes, identity)
   val tupleArrayParents: Cache[TupleShape, NominalInstanceView] =
     new Cache(_.tupleArrayParents, identity)
   val parameterTypes: Cache[TypeShape.Parameter, DeclaredType] =

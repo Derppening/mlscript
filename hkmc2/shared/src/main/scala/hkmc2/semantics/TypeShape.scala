@@ -101,6 +101,13 @@ object TypeShape:
     protected def sameValue(other: ValueKey): Bool = other match
       case that: Contextual => reference == that.reference
       case _ => false
+  // A type under a written resource modifier. The resolver moves a Contextual
+  // reference outside this node, so transport can flatten and cancel its marks.
+  final case class Resource(reference: ResourceType) extends TypeShape:
+    protected val valueHash: Int = ValueKey.hash(ValueKey.tag(this), reference.hashCode)
+    protected def sameValue(other: ValueKey): Bool = other match
+      case that: Resource => reference == that.reference
+      case _ => false
   // The same third-party symbol can have different inference in two exporters.
   // Retain both originating hosts so a consumer sees the exporter's inferred values
   // and explicit bindings, including bindings added privately by an intermediate exporter.
@@ -239,6 +246,7 @@ final class TypeResolution(val source: Term, report: Ls[(Message, Opt[Loc])] => 
             case _ => ()
         checkArity(base, Set.empty)
       case Contextual(reference) => reference.tpe.resolution.validate(visited)
+      case Resource(reference) => reference.tpe.resolution.validate(visited)
       case Function(_, result) => result.validate(visited)
       case Polymorphic(params, _, body) =>
         params.foreach: param =>
@@ -296,6 +304,8 @@ final class DeclaredType private (private[semantics] val reference: DeclaredType
           // Scope paths carry no diagnostic evidence. Even distinct witnesses
           // share the cached path, rather than retaining a freshly rebuilt one.
           TypeShape.Contextual(ContextualType(current.tpe, previous.marks))
+      case (TypeShape.Resource(previous), TypeShape.Resource(current)) =>
+        if previous.tpe.sameUse(current.tpe) then canonical else shape
       case (TypeShape.Combined(previous), TypeShape.Combined(current)) =>
         val left = previous.orderedAtoms
         val right = current.orderedAtoms
@@ -481,6 +491,16 @@ final class ContextualType(val tpe: DeclaredType, val marks: Ls[Marks]) extends 
   protected val valueHash: Int = ValueKey.hash(ValueKey.tag(this), tpe.hashCode, marks.hashCode)
   protected def sameValue(other: ValueKey): Bool = other match
     case that: ContextualType => tpe == that.tpe && marks == that.marks
+    case _ => false
+
+/** A type under a written resource modifier. `rsc` is the resource-ness the modifier
+  * denotes, as `Annot.Resource` reads it: `S(true)` for `rsc`, `N` for `rsc?`.
+  */
+final class ResourceType(val tpe: DeclaredType, val rsc: Opt[Bool]) extends ValueKey:
+  override def toString: Str = s"ResourceType($tpe, $rsc)"
+  protected val valueHash: Int = ValueKey.hash(ValueKey.tag(this), tpe.hashCode, rsc.hashCode)
+  protected def sameValue(other: ValueKey): Bool = other match
+    case that: ResourceType => tpe == that.tpe && rsc == that.rsc
     case _ => false
 
 /** A type argument or mutable record field can specify a proper type or separate input and

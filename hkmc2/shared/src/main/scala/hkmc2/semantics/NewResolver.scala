@@ -399,6 +399,7 @@ class NewResolver:
               // or inference hosts; none reads the surrounding binding map.
               case TypeShape.Combined(formula) => formula.orderedAtoms.foreach(reference)
               case TypeShape.Contextual(context) => reference(context.tpe)
+              case TypeShape.Resource(resource) => reference(resource.tpe)
               case TypeShape.CapturedArgument(arg) => arg.foreachBound(reference)
               case TypeShape.Inferred(_) | TypeShape.Hole(_) =>
                 if throughReferences && templates.isEmpty then
@@ -443,6 +444,7 @@ class NewResolver:
     case TypeShape.Negation(base) => visit(base)
     case TypeShape.Combined(formula) => formula.orderedAtoms.foreach(atom => visit(atom.resolution))
     case TypeShape.Contextual(reference) => visit(reference.tpe.resolution)
+    case TypeShape.Resource(reference) => visit(reference.tpe.resolution)
     case TypeShape.CapturedArgument(arg) => arg.foreachBound(tpe => visit(tpe.resolution))
     case _ => ()
 
@@ -519,6 +521,7 @@ class NewResolver:
               follow(body)
             case TypeShape.Combined(formula) => formula.orderedAtoms.foreach(atom => follow(atom.resolution))
             case TypeShape.Contextual(reference) => follow(reference.tpe.resolution)
+            case TypeShape.Resource(reference) => follow(reference.tpe.resolution)
             case TypeShape.CapturedArgument(arg) => arg.foreachBound(tpe => follow(tpe.resolution))
             case _ => ()
       // Structural children start fresh paths, so every cycle is checked even
@@ -540,6 +543,7 @@ class NewResolver:
           case TypeShape.Parameter(symbol = symbol) :: Nil => bound(symbol, wrapped)
           case TypeShape.Combined(formula) :: Nil => formula.atoms.flatMap(uses(_, wrapped, next, aliases))
           case TypeShape.Contextual(reference) :: Nil => uses(reference.tpe, wrapped, next, aliases)
+          case TypeShape.Resource(reference) :: Nil => uses(reference.tpe, wrapped, next, aliases)
           case TypeShape.CapturedArgument(arg) :: Nil => uses(arg.input, wrapped, next, aliases) ++ uses(arg.output, wrapped, next, aliases)
           case TypeShape.Applied(base, args) :: Nil => alias(base) match
             case S((symbol, rhs)) if !aliases(symbol) =>
@@ -642,8 +646,8 @@ class NewResolver:
       resolution.currentShapes.toList match
         case TypeShape.Parameter(symbol = symbol) :: Nil if bindings.contains(symbol) => bindings(symbol).at(positive)
         case (reference: TypeShape.Reference) :: Nil =>
-          transportType(loop(reference.base, bindings ++ reference.bindings, aliases, positive)
-            .instantiate(reference.instances), reference.marks)
+          resourceType(transportType(loop(reference.base, bindings ++ reference.bindings, aliases, positive)
+            .instantiate(reference.instances), reference.marks), reference.rsc)
         case TypeShape.Union(left, right) :: Nil =>
           combinedType(resolution, loop(left, bindings, aliases, positive), loop(right, bindings, aliases, positive), true, aliases)
         case TypeShape.Intersection(left, right) :: Nil =>
@@ -891,8 +895,8 @@ class NewResolver:
   private case class TypeReduction(tpe: DeclaredType, args: TypeApplication, marks: Ls[Marks], alias: Opt[TypeDef])
 
   /** Interpret `shape` of `current`, applied to `args`, if it only leads to another type: a
-    * reference, a contextual reference, an application, an alias with a body, or a bound
-    * parameter. The interpreters handle the other shapes, such as their structural leaves.
+    * reference, a contextual reference, a resource type, an application, an alias with a body,
+    * or a bound parameter. The interpreters handle the other shapes, such as their structural leaves.
     */
   private def reduceType(current: DeclaredType, args: TypeApplication, shape: TypeShape)
       (using ResolutionContext): Opt[TypeReduction] = shape match
@@ -900,6 +904,8 @@ class NewResolver:
     case TypeShape.Contextual(reference) =>
       S(TypeReduction(reference.tpe.instantiate(current.instances).withOrigin(current.origin),
         args.move(inverseMarks(reference.marks)), reference.marks, N))
+    case TypeShape.Resource(reference) =>
+      S(TypeReduction(reference.tpe.instantiate(current.instances).withOrigin(current.origin), args, Nil, N))
     case TypeShape.Applied(base, params) =>
       S(TypeReduction(declaredType(base, current), typeApplication(params, current), Nil, N))
     case TypeShape.Alias(symbol, S(rhs)) =>
@@ -969,6 +975,7 @@ class NewResolver:
         visit(DeclaredType(ref.base, tpe.bindings ++ ref.bindings,
           tpe.instances.withOverrides(ref.instances), tpe.positive)(tpe.origin), ref.marks)
       case TypeShape.Contextual(ref) => visit(ref.tpe.instantiate(tpe.instances), ref.marks)
+      case TypeShape.Resource(ref) => visit(ref.tpe.instantiate(tpe.instances), Nil)
       case TypeShape.CapturedArgument(arg) => arg.foreachBound(bound => visit(bound.instantiate(tpe.instances), Nil))
       case TypeShape.Combined(formula) => formula.orderedAtoms.foreach(atom => visit(atom.instantiate(tpe.instances), Nil))
       case TypeShape.Parameter(symbol = sym) =>
@@ -1557,6 +1564,11 @@ class NewResolver:
                 // Applications still bind arguments at the template's endpoint.
                 if args.arguments.isEmpty then listenTypeViews(base, view)(transfer)
                 else follow(base, args.move(inverseMarks(reference.marks)), aliases, source, transfer)
+              case TypeShape.Resource(reference) =>
+                // As for a Contextual reference, share the inner type's cached views.
+                val base = reference.tpe.instantiate(current.instances).withOrigin(current.origin)
+                if args.arguments.isEmpty then listenTypeViews(base, view)(publish)
+                else follow(base, args, aliases, source, publish)
               case TypeShape.Function(params, ret) =>
                 val ps = params match
                   case Tup(fields) =>
@@ -1901,8 +1913,33 @@ class NewResolver:
       case NoShape => lastWords("Inverting a scope path cannot reject a candidate")
 
   private def referenceType(reference: TypeShape.Reference, context: DeclaredType)(using ResolutionContext): DeclaredType =
-    transportType(declaredType(reference.base, context.bindings ++ reference.bindings, context.positive)
-      .instantiate(context.instances.withOverrides(reference.instances)).withOrigin(context.origin), reference.marks)
+    resourceType(transportType(declaredType(reference.base, context.bindings ++ reference.bindings, context.positive)
+      .instantiate(context.instances.withOverrides(reference.instances)).withOrigin(context.origin), reference.marks),
+      reference.rsc)
+
+  /** `inner` under the resource modifier `rsc`, encoded as `Annot.Resource` reads it,
+    * or `inner` itself if `rsc` is `N`. The result is transported whenever `inner` is.
+    */
+  private def resourceType(inner: DeclaredType, rsc: Opt[Opt[Bool]])(using ResolutionContext): DeclaredType = rsc match
+    case N => inner
+    case S(resourceness) =>
+      val bound = inner.withoutNamespaces
+      val result = bound.shapes match
+        // transportType flattens and cancels marks only on an outermost Contextual
+        // reference. One left inside a resource node would escape both, so a
+        // transport out of and back into a scope would not be an identity.
+        case TypeShape.Contextual(reference) :: Nil =>
+          transportType(resourceType(reference.tpe.instantiate(bound.instances).withOrigin(bound.origin), rsc), reference.marks)
+        case _ =>
+          softAssert(!bound.resolution.currentShapes.exists:
+            case TypeShape.Contextual(_) => true
+            case _ => false
+          , "Contextual references must be outside resource types")
+          val resource = ResourceType(projectType(bound), resourceness)
+          val shape = TypeShape.Resource(resource)
+          rctx.state.resourceTypes.getOrElseUpdate(resource, DeclaredType.synthesized(bound.resolution, shape))
+            .withInterpretation(shape).withOrigin(bound.origin)
+      inheritNamespaces(result, inner.namespaces)
 
   private[semantics] def captureType(bound: DeclaredType, scope: AnyDefinitionSymbol)(using ResolutionContext): DeclaredType =
     transportType(bound, EntryMark(ResolutionBoundary(scope), N, NoMarks) :: Nil)
