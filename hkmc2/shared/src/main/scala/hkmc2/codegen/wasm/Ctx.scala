@@ -1,7 +1,6 @@
 package hkmc2
 package codegen
 package wasm
-package text
 
 import hkmc2.utils.*, shorthands.*
 import hkmc2.utils.*
@@ -13,7 +12,7 @@ import semantics.{
   TempSymbol, TermSymbol,
 },
   Elaborator.State
-import text.Param as WasmParam
+import wasm.Param as WasmParam
 import Instructions.*
 import Message.MessageContext
 
@@ -321,7 +320,7 @@ object FunctionCtx:
   /** Context for tracking control flow jump targets.
     *
     * @param scp
-    *   [[Scope]] for generating WAT identifiers of labels in this control flow context.
+    *   [[Scope]] for generating Wasm identifiers of labels in this control flow context.
     * @param breakLabel
     *   The label to jump to for exiting this control flow context, e.g. for `break` statements.
     * @param continueLabel
@@ -355,8 +354,8 @@ class FunctionCtx(
     paramTypes: Opt[Seq[ValType]] = N,
 )(using Ctx, Raise, State):
 
-  /** [[Scope]] for generating WAT identifiers of locals. */
-  private[text] val localScp = Scope.empty(Scope.Cfg.default)
+  /** [[Scope]] for generating Wasm identifiers of locals. */
+  private[wasm] val localScp = Scope.empty(Scope.Cfg.default)
 
   /** The parameter of this function, represented by a tuple of the symbol representing the parameter and its symbolic
     * identifier.
@@ -635,7 +634,7 @@ object Ctx:
       case sym: ValueSymbol => s"symbol `${sym.toString}`"
 end Ctx
 
-/** Context for [[WatBuilder]]. */
+/** Context for [[WasmBuilder]]. */
 class Ctx(using Elaborator.Ctx, State) extends ToWat:
 
   import Ctx.prettyString
@@ -671,7 +670,7 @@ class Ctx(using Elaborator.Ctx, State) extends ToWat:
     )
 
   /** Register the complete interface for lookup, without emitting unused imports or
-    * reserving their WAT names. Code generation demands individual bindings; each
+    * reserving their Wasm names. Code generation demands individual bindings; each
     * binding brings in the transitive closure of its signature/layout types. */
   def importFile(dep: FileImport)(using Ctx, Raise): (TypeRelocation, GlobalIdx => GlobalIdx) =
     val byIndex = dep.interface.types.map(t => t.index -> t).toMap
@@ -716,8 +715,8 @@ class Ctx(using Elaborator.Ctx, State) extends ToWat:
     (relocate, index => globals.getOrElse(index,
       lastWords(s"WASM interface has an unbound global edge: $index"))())
 
-  /** [[Scope]] for generating WAT identifiers of types. */
-  private[text] val typeScp = new WasmScope
+  /** [[Scope]] for generating Wasm identifiers of types. */
+  private[wasm] val typeScp = new WasmScope
 
   /** [[ListMap]] containing all type definitions in the module mapped by their symbolic identifiers. */
   private var types = ListMap.empty[SymIdx, TypeInfo]
@@ -728,20 +727,20 @@ class Ctx(using Elaborator.Ctx, State) extends ToWat:
   /** [[MutMap]] containing type symbols mapped to their corresponding [[TypeInfo]] instance. */
   private val namedTypes = MutMap.empty[TypeKey, TypeInfo]
   
-  /** [[Scope]] for generating WAT identifiers of data segments. */
-  private[text] val dataSegmentScp = new WasmScope
+  /** [[Scope]] for generating Wasm identifiers of data segments. */
+  private[wasm] val dataSegmentScp = new WasmScope
 
   /** [[ListMap]] containing all data segments in the module. */
   private var dataSegments = ListMap.empty[SymIdx, DataSegment]
   
-  /** [[Scope]] for generating WAT identifiers of element segments. */
-  private[text] val elemSegmentScp = new WasmScope
+  /** [[Scope]] for generating Wasm identifiers of element segments. */
+  private[wasm] val elemSegmentScp = new WasmScope
 
   /** [[ListMap]] containing all element segments in the module. */
   private var elemSegments = ListMap.empty[SymIdx, ElemSegment]
 
-  /** [[Scope]] for generating WAT identifiers of functions. */
-  private[text] val funcScp = new WasmScope
+  /** [[Scope]] for generating Wasm identifiers of functions. */
+  private[wasm] val funcScp = new WasmScope
 
   /** [[ListMap]] containing all function definitions and imports in the module mapped by their symbolic identifiers. */
   private var funcs = ListMap.empty[SymIdx, FuncInfo | Import[ExternType.Func]]
@@ -749,20 +748,20 @@ class Ctx(using Elaborator.Ctx, State) extends ToWat:
   /** [[MutMap]] containing function symbols mapped to the corresponding [[FuncInfo]] or [[Import]] instance. */
   private val namedFuncs = MutMap.empty[WasmSymbol, FuncInfo | Import[ExternType.Func]]
 
-  /** [[Scope]] for generating WAT identifiers of memories. */
-  private[text] val memoryScp = new WasmScope
+  /** [[Scope]] for generating Wasm identifiers of memories. */
+  private[wasm] val memoryScp = new WasmScope
 
   /** [[ListMap]] containing all memory definitions and imports in the module mapped by their symbolic identifiers. */
   private var memories = ListMap.empty[SymIdx, MemInfo | Import[ExternType.Mem]]
   
-  /** [[Scope]] for generating WAT identifiers of tags. */
-  private[text] val tagScp = new WasmScope
+  /** [[Scope]] for generating Wasm identifiers of tags. */
+  private[wasm] val tagScp = new WasmScope
 
   /** [[ListMap]] containing all tag definitions in the module. */
   private var tags = ListMap.empty[SymIdx, TagInfo | Import[ExternType.Tag]]
 
-  /** [[Scope]] for generating WAT identifiers of globals. */
-  private[text] val globalScp = new WasmScope
+  /** [[Scope]] for generating Wasm identifiers of globals. */
+  private[wasm] val globalScp = new WasmScope
 
   /** [[ListMap]] containing all global definitions and imports in the module. */
   private var globals = ListMap.empty[SymIdx, GlobalInfo | Import[ExternType.Global]]

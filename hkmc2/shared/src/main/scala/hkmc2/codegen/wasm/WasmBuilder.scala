@@ -1,7 +1,6 @@
 package hkmc2
 package codegen
 package wasm
-package text
 
 import hkmc2.utils.*, shorthands.*
 import hkmc2.utils.*
@@ -11,7 +10,7 @@ import document.Document
 import semantics.*, Elaborator.State
 import syntax.{MachineNum, MachineNumType}
 import syntax.Tree.{BoolLit, DecLit, IntLit, MachineNumLit, StrLit, UnitLit, Ident}
-import text.{Import as WasmImport, SlotSymbol as WasmSlotSymbol, Param as WasmParam}
+import wasm.{Import as WasmImport, SlotSymbol as WasmSlotSymbol, Param as WasmParam}
 import Message.MessageContext
 
 import scala.collection.mutable.{ArrayBuffer as ArrayBuf, LinkedHashMap, Queue}
@@ -33,7 +32,7 @@ private def isBoxedAsI31(sym: Symbol, ctx: Ctx): Bool =
 
 extension (prim: PrimitiveType)
   /** The Wasm numeric type this unboxed primitive is represented as. */
-  private[text] def wasmType: NumType = prim match
+  private[wasm] def wasmType: NumType = prim match
     case PrimitiveType.Int32 => I32Type
     case PrimitiveType.Int64 => I64Type
     case PrimitiveType.Float32 => F32Type
@@ -43,7 +42,7 @@ extension (ty: ValType)
   /** The neutral value of this Wasm value type, used to initialize a slot that has no explicit initializer, or `N` if
     * it has none (a non-nullable reference) or the backend cannot build one yet (`v128`).
     */
-  private[text] def zeroValue: Opt[Expr] = ty match
+  private[wasm] def zeroValue: Opt[Expr] = ty match
     case refTy: RefType => Option.when(refTy.nullable)(Instructions.ref.`null`(refTy.heapType))
     case I32Type => S(Instructions.i32.const(0))
     case I64Type => S(Instructions.i64.const(0))
@@ -53,7 +52,7 @@ extension (ty: ValType)
 
 extension (et: ErasedValueType)
   /** Returns the corresponding Wasm type for this [[ErasedValueType]]. */
-  private[text] def wasmType(using Ctx, State): Opt[ValType] =
+  private[wasm] def wasmType(using Ctx, State): Opt[ValType] =
     import Ctx.ctx
     val elabCtx = ctx.elabCtx
     elabCtx.givenIn:
@@ -78,7 +77,7 @@ extension (sym: WasmSlotSymbol)
     * Use [[FunctionCtx.slotType]] for parameter slots, which handles `anyref` widening due to virtual dispatch calling
     * conventions.
     */
-  private[text] def localType(using Ctx, State): ValType =
+  private[wasm] def localType(using Ctx, State): ValType =
     import Ctx.ctx
     sym match
       case cls: BaseTypeSymbol => ctx.getType(cls).fold(RefType.anyref)(RefType(_, nullable = false))
@@ -91,7 +90,7 @@ extension (sym: WasmSlotSymbol)
 
 extension (sym: WasmSlotSymbol)
   /** The Wasm value type a parameter slot for `sym` should be declared with. */
-  private[text] def paramType(using Ctx, State): ValType =
+  private[wasm] def paramType(using Ctx, State): ValType =
     summon[Ctx].elabCtx.givenIn:
       sym match
         case l: LocalVarSymbol => l.erasedType.flatMap(_.wasmType).getOrElse(RefType.anyref)
@@ -102,7 +101,7 @@ extension (sym: WasmSlotSymbol)
 /** The declared Wasm value type of the parameter slot for `sym` at position `idx`, honoring an optional per-position
   * override (index 0 = `this`). Falls back to `sym.paramType` if no override is given.
   */
-private[text] def resolveParamType(
+private[wasm] def resolveParamType(
     sym: WasmSlotSymbol,
     idx: Int,
     overrides: Opt[Seq[ValType]],
@@ -115,7 +114,7 @@ extension (param: WasmSlotSymbol -> SymIdx)
     * For [[FuncInfo]]s built without a [[FunctionCtx]]; those built from one should pass its `resolvedParams`, which
     * additionally honors the slot overrides.
     */
-  private[text] def resolvedParam(using Ctx, State): WasmSlotSymbol -> WasmParam =
+  private[wasm] def resolvedParam(using Ctx, State): WasmSlotSymbol -> WasmParam =
     param._1 -> WasmParam(param._2, param._1.paramType)
 
 extension (exprs: Seq[Expr])
@@ -139,7 +138,7 @@ extension (exprs: Seq[Expr])
       lastWords("Merging zero expressions into a block should not occur")
 end extension
 
-object WatBuilder:
+object WasmBuilder:
   /** The maximum number of characters taken to be part of the identifier asscoiated with string constants. */
   val StringConstantIdentMaxLength = 16
 
@@ -168,14 +167,14 @@ object WatBuilder:
     val StringFromUtf16ImportName = "mlx_str_from_utf16"
     val WasmPageSizeBytes = 65536
 
-  def fresh(linking: FileCompilation)(using Elaborator.Ctx, TraceLogger, State): WatBuilder =
-    new WatBuilder(Ctx.empty, linking)
+  def fresh(linking: FileCompilation)(using Elaborator.Ctx, TraceLogger, State): WasmBuilder =
+    new WasmBuilder(Ctx.empty, linking)
 
   /** Compiles the runtime module, which every file module and worksheet imports as [[ExternIntrinsics.SystemModule]].
-    * See [[WatBuilder.runtimeModule]].
+    * See [[WasmBuilder.runtimeModule]].
     */
   def runtimeModule(using Elaborator.Ctx, TraceLogger, State, Raise): CompiledWasmFile =
-    new WatBuilder(Ctx.empty, FileCompilation(Vector.empty, Set.empty)).runtimeModule()
+    new WasmBuilder(Ctx.empty, FileCompilation(Vector.empty, Set.empty)).runtimeModule()
 
   /** Creates the intrinsic definition for `name`.
     */
@@ -211,7 +210,7 @@ object WatBuilder:
       params: Ls[TempSymbol -> SymIdx],
       body: Expr,
   )(using Ctx, Raise, State): FuncIdx =
-    val funcTy = WatBuilder.declareIntrinsicType(name)
+    val funcTy = WasmBuilder.declareIntrinsicType(name)
     val funcInfo = FuncInfo(
       sym = TempSymbol(N, initErasedType = N, name),
       typeUse = TypeUse(funcTy),
@@ -293,14 +292,14 @@ object WatBuilder:
     val argName = params.head._2
     val body = unaryInt31Body(LocalIdx(argName), op)
     createIntrinsicFunc(name, params, body)
-end WatBuilder
+end WasmBuilder
 
 /** Compiles one program, with `linking` describing the files it imports. */
-class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogger, State):
+class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogger, State):
   import Ctx.{SingletonInfo, wasmIntrinsicArities, wasmIntrinsicNameSet}
   import FunctionCtx.funcCtx
   import Instructions.{block as blockInstr, loop as loopInstr, *}
-  import WatBuilder.ExternIntrinsics
+  import WasmBuilder.ExternIntrinsics
 
   given Ctx = ctx
   given elabCtx: Elaborator.Ctx = ctx.elabCtx
@@ -327,7 +326,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     * layout and singleton global across modules.
     */
   def runtimeModule()(using Raise): CompiledWasmFile =
-    wasmIntrinsicNameSet.toVector.sorted.foreach(name => WatBuilder.createIntrinsic(name))
+    wasmIntrinsicNameSet.toVector.sorted.foreach(name => WasmBuilder.createIntrinsic(name))
     exnTag((ty, sym) => ctx.addTag(TagInfo(ty, sym)))
     initializeObjectTypes()
 
@@ -1027,11 +1026,11 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
   private def classCtorParamList(defn: ClsLikeDefn): LoweredParamList =
     assert(
       defn.paramsOpt.isEmpty,
-      s"WatBuilder: expected paramsOpt to be None after flattening for class ${defn.sym.nme}",
+      s"WasmBuilder: expected paramsOpt to be None after flattening for class ${defn.sym.nme}",
     )
     assert(
       defn.auxParams.sizeCompare(1) == 0,
-      s"WatBuilder: expected exactly one auxParams entry after flattening for class ${defn.sym.nme}",
+      s"WasmBuilder: expected exactly one auxParams entry after flattening for class ${defn.sym.nme}",
     )
     defn.auxParams.head
 
@@ -1289,7 +1288,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
         predeclareMethod(methodDefn, defn)
       case FunDefn(sym = sym, params = _ :: _ :: _) =>
         raise(ErrorReport(
-          msg"WatBuilder::predeclareClassMethods for ClsLikeDefn(...) with `multi-parameter-list method` not implemented yet" ->
+          msg"WasmBuilder::predeclareClassMethods for ClsLikeDefn(...) with `multi-parameter-list method` not implemented yet" ->
             sym.toLoc :: Nil,
           source = Diagnostic.Source.Compilation,
         ))
@@ -1519,7 +1518,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
       case _ =>
         splitSuperTail(clsLikeDefn.preCtor) match
           case S((prefixBlock, args)) =>
-            val prefixWat = block(prefixBlock)
+            val prefixExprs = block(prefixBlock)
             resolveParentSym(clsLikeDefn) match
               case S(parentSym) =>
                 val parentTypeRef = ctx.getType_!(parentSym)
@@ -1527,7 +1526,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                 // Adapt the source arguments before prepending the receiver expected by the initializer.
                 val ctorType = ctx.getTypeInfo_!(ctx.getFuncTypeUse_!(parentSym).typeIdx)
                 val operands = receiver +: adaptCallArgs(args, ctorType, N, clsLikeDefn.sym.toLoc)
-                prefixWat :+ initializeInstance(parentSym, operands)
+                prefixExprs :+ initializeInstance(parentSym, operands)
               case N => Vector.empty
           case N =>
             raise(ErrorReport(
@@ -1620,7 +1619,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     if value.isValidInt then onValid(value.toInt)
     else
       errExpr(
-        Ls(msg"WatBuilder::IntLit lowering with value outside signed 32-bit range not implemented yet" -> loc),
+        Ls(msg"WasmBuilder::IntLit lowering with value outside signed 32-bit range not implemented yet" -> loc),
         extraInfo = S(value.toString),
       )
 
@@ -1771,7 +1770,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
   )(using FunctionCtx, Raise): Expr =
     if a.spread.nonEmpty then
       errExpr(
-        Ls(msg"WatBackend::argument for spread expression not implemented yet" -> a.value.toLoc),
+        Ls(msg"WasmBuilder::argument for spread expression not implemented yet" -> a.value.toLoc),
         extraInfo = S(a.showAsTree),
       )
     else expected.fold(result(a.value))(castToValType(a.value, _, loc))
@@ -1782,7 +1781,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
   def subexpression(r: codegen.Result)(using FunctionCtx, Raise): Expr = r match
     case r: Lambda =>
       errExpr(
-        Ls(msg"WatBuilder::subexpression for Lambda not implemented yet" -> r.toLoc),
+        Ls(msg"WasmBuilder::subexpression for Lambda not implemented yet" -> r.toLoc),
         extraInfo = S(r.showAsTree),
       )
     case r => result(r)
@@ -1959,7 +1958,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     case Call(sel @ Select(qual, _), argss) if sel.symbol.flatMap(predeclaredClassMethodSym).nonEmpty =>
       if argss.length > 1 then
         return errExpr(
-          Ls(msg"WatBuilder::result for Call(...) with multiple argument lists is not supported yet" -> r.toLoc),
+          Ls(msg"WasmBuilder::result for Call(...) with multiple argument lists is not supported yet" -> r.toLoc),
           extraInfo = S(r.toString),
         )
       val args = argss.flatten
@@ -1979,7 +1978,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     case c @ Call(fun, argss) =>
       if argss.length > 1 then
         return errExpr(
-          Ls(msg"WatBuilder::result for Call(...) with multiple argument lists is not supported yet" -> c.toLoc),
+          Ls(msg"WasmBuilder::result for Call(...) with multiple argument lists is not supported yet" -> c.toLoc),
           extraInfo = S(c.toString),
         )
       val args = argss.flatten
@@ -2054,7 +2053,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                 case S(RefType(idx: TypeIdx, _)) => idx
                 case ty =>
                   return errExpr(
-                    Ls(msg"Expected WAT of `fun` expression in Call(...) to have a `(ref <typeidx>)` type" -> r.toLoc),
+                    Ls(msg"Expected the compiled `fun` expression in Call(...) to have a `(ref <typeidx>)` type" -> r.toLoc),
                     extraInfo = S(
                       s"Block IR: `${
                           fun.toString
@@ -2085,7 +2084,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
             case S(info) => singletonGlobalGet(info)
             case N =>
               errExpr(
-                Ls(msg"WatBuilder::result for object selection `${id.name}` not implemented yet" -> sel.toLoc),
+                Ls(msg"WasmBuilder::result for object selection `${id.name}` not implemented yet" -> sel.toLoc),
                 extraInfo = S(sel),
               )
 
@@ -2138,7 +2137,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
         case N =>
           errExpr(
             Ls(
-              msg"WatBuilder::result for field selection without a resolved symbol is not implemented (field `${
+              msg"WasmBuilder::result for field selection without a resolved symbol is not implemented (field `${
                   id.name
                 }`). Use `_.[_]` for index-based accesses." ->
                 sel.toLoc,
@@ -2152,20 +2151,20 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
         val idxBuilder = compileTupleIndex(
           fld = fld,
           loc = fld.toLoc,
-          errCtx = "WatBuilder::result for array-style dynamic selections",
+          errCtx = "WasmBuilder::result for array-style dynamic selections",
           errExtra = dyn.toString,
         )
         tupleArrayGet(qualRes, idxBuilder)
       else
         errExpr(
-          Ls(msg"WatBuilder::result for dynamic field selections is not implemented yet" -> dyn.toLoc),
+          Ls(msg"WasmBuilder::result for dynamic field selections is not implemented yet" -> dyn.toLoc),
           extraInfo = S(dyn),
         )
 
     case Instantiate(_, cls, argss) =>
       if argss.length > 1 then
         return errExpr(
-          Ls(msg"WatBuilder::result for Instantiate(...) with multiple argument lists is not supported yet" -> r.toLoc),
+          Ls(msg"WasmBuilder::result for Instantiate(...) with multiple argument lists is not supported yet" -> r.toLoc),
           extraInfo = S(r.toString),
         )
       val as = argss.flatten
@@ -2180,7 +2179,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                 case Value.Lit(StrLit(_)) => result(arg.value)
                 case unsupported =>
                   warnExpr(
-                    msg"WatBuilder::result for Instantiate(...) of `globalThis.Error(...)` with payload `${
+                    msg"WasmBuilder::result for Instantiate(...) of `globalThis.Error(...)` with payload `${
                         unsupported.toString
                       }` not implemented yet" ->
                       unsupported.toLoc :: Nil,
@@ -2231,7 +2230,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
 
     case r =>
       errExpr(
-        Ls(msg"WatBackend::result for ${r.getClass.getSimpleName} expression not implemented yet" -> r.toLoc),
+        Ls(msg"WasmBuilder::result for ${r.getClass.getSimpleName} expression not implemented yet" -> r.toLoc),
         extraInfo = S(s"Block IR: `${r.toString}`"),
       )
   end result
@@ -2248,8 +2247,8 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
       case _ => N
     path match
       case Value.SimpleRef(sym: BuiltinSymbol) => sym.arity match
-        case BuiltinSymbol.Arity.Unary => WatBuilder.unaryIntrinsicNames.get(sym.nme)
-        case BuiltinSymbol.Arity.Binary => WatBuilder.binaryIntrinsicNames.get(sym.nme)
+        case BuiltinSymbol.Arity.Unary => WasmBuilder.unaryIntrinsicNames.get(sym.nme)
+        case BuiltinSymbol.Arity.Binary => WasmBuilder.binaryIntrinsicNames.get(sym.nme)
         case BuiltinSymbol.Arity.Variadic => N
       case _ => loop(path, Nil)
 
@@ -2292,7 +2291,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     ctx.getOrCreateWasmIntrinsic(name, importIntrinsic(name))
 
   private def importIntrinsic(name: Str)(using Raise): FuncIdx =
-    val typeIdx = WatBuilder.declareIntrinsicType(name)
+    val typeIdx = WasmBuilder.declareIntrinsicType(name)
     ctx.addFunctionImport(WasmImport(
       ExternIntrinsics.SystemModule,
       name,
@@ -2365,7 +2364,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
           case N =>
             errExpr(
               Ls(
-                msg"WatBuilder::returningTerm for AssignField(...) without a resolved symbol is not implemented (field `${
+                msg"WasmBuilder::returningTerm for AssignField(...) without a resolved symbol is not implemented (field `${
                     nme.name
                   }`). Use `_.[_]` for index-based accesses." ->
                   nme.toLoc,
@@ -2386,14 +2385,14 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
             val idxBuilder = compileTupleIndex(
               fld = fld,
               loc = fld.toLoc,
-              errCtx = "WatBuilder::returningTerm for AssignDynField(...)",
+              errCtx = "WasmBuilder::returningTerm for AssignDynField(...)",
               errExtra = assign.toString,
             )
             val idxExpr = idxBuilder(tupleRef)
             array.set(tupleArrayType, tupleRef, idxExpr, rhsExpr)
           else
             errExpr(
-              Ls(msg"WatBuilder::returningTerm for AssignDynField(...) with a non-index key is not implemented yet" ->
+              Ls(msg"WasmBuilder::returningTerm for AssignDynField(...) with a non-index key is not implemented yet" ->
                 lhs.toLoc),
               extraInfo = S(assign),
             )
@@ -2413,8 +2412,8 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
               case N =>
                 val localStorageSym = defn.sym
                 val defineExpr = setVar(localStorageSym, p, localStorageSym.toLoc)
-                val rstWat = returningTerm(rst)
-                defineExpr +: rstWat
+                val rstBlk = returningTerm(rst)
+                defineExpr +: rstBlk
               case S(owner) =>
                 val ownerCls = fieldOwner(tsym) getOrElse
                   lastWords(s"Field `${tsym.nme}` is owned by `${owner.nme}`, which is not a class or object")
@@ -2425,14 +2424,14 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                   ref = mkThis(owner),
                   value = pCasted,
                 )
-                val rstWat = returningTerm(rst)
-                assignInstr +: rstWat
+                val rstBlk = returningTerm(rst)
+                assignInstr +: rstBlk
 
           case ClsLikeDefn(companion = S(body)) if localNamespaces(body.isym) =>
             body.methods.foreach: fd =>
               val ps = fd.params.headOption.getOrElse(LoweredParamList.plain(Nil)(fd.sym.toLoc))
               val declared = ctx.getFuncInfo_!(fd.sym)
-              val (wat, fc) = setupFunction(
+              val (bodyExprs, fc) = setupFunction(
                 N,
                 ps,
                 fd.body,
@@ -2440,7 +2439,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                 loc = fd.sym.toLoc,
               )
               ctx.addFunc(FuncInfo(fd.sym, declared.typeUse, fc.resolvedParams, declared.resultTypes, fc.locals,
-                wat, declared.optionalParams))
+                bodyExprs, declared.optionalParams))
             returningTerm(body.ctor) ++ returningTerm(rst)
           case defn: (FunDefn | ClsLikeDefn) =>
             val res: Opt[Expr] = boundary:
@@ -2451,7 +2450,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                   if own.nonEmpty then
                     break(S(errExpr(
                       Ls(
-                        msg"WatBuilder::returningTerm for Define(...) with `owner.nonEmpty` not implemented yet" ->
+                        msg"WasmBuilder::returningTerm for Define(...) with `owner.nonEmpty` not implemented yet" ->
                           defn.sym.toLoc,
                       ),
                       extraInfo = S(defn.showAsTree),
@@ -2462,7 +2461,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                   if !sym.nameIsMeaningful then
                     break(S(errExpr(
                       Ls(
-                        msg"WatBuilder::returningTerm for FunDefn(...) where `!sym.nameIsMeaningful` not implemented yet" ->
+                        msg"WasmBuilder::returningTerm for FunDefn(...) where `!sym.nameIsMeaningful` not implemented yet" ->
                           defn.sym.toLoc,
                       ),
                       extraInfo = S(defn.showAsTree),
@@ -2475,7 +2474,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                   // Note that predeclaring functions twice causes an orphaned type to be duplicated in the module.
                   if ctx.getFunc(sym).isEmpty then predeclareTopLevelFun(sym, dSym, ps)
                   val predeclared = ctx.getFuncInfo_!(sym)
-                  val (bodyWat, fnCtx) = setupFunction(
+                  val (bodyExprs, fnCtx) = setupFunction(
                     N,
                     ps,
                     result,
@@ -2489,7 +2488,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                     params = fnCtx.resolvedParams,
                     resultTypes = predeclared.resultTypes,
                     locals = fnCtx.locals,
-                    body = bodyWat,
+                    body = bodyExprs,
                     optionalParams = predeclared.optionalParams,
                   )
                   softAssert(
@@ -2503,7 +2502,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                   // Guard against unsupported features
                   def errUnimplExpr(cond: Str): Nothing = break(S(errExpr(
                     Ls(
-                      msg"WatBuilder::returningTerm for ClsLikeDefn(...) where `$cond` not implemented yet" ->
+                      msg"WasmBuilder::returningTerm for ClsLikeDefn(...) where `$cond` not implemented yet" ->
                         clsLikeDefn.sym.toLoc,
                     ),
                     extraInfo = S(defn.showAsTree),
@@ -2530,7 +2529,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                     val predeclaredMethod = ctx.getFuncInfo_!(sym)
                     // Reuse the physical signature, including a non-null receiver and any inherited virtual slot.
                     val paramTypes = S(predeclaredMethod.getSignatureType.params.map(_.valtype))
-                    val (bodyWat, fnCtx) = setupFunction(
+                    val (bodyExprs, fnCtx) = setupFunction(
                       S(clsLikeDefn.isym),
                       ps,
                       method.body,
@@ -2538,7 +2537,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                       loc = method.sym.toLoc,
                       paramTypes = paramTypes,
                     )
-                    definePredeclaredFunction(sym, bodyWat, fnCtx)
+                    definePredeclaredFunction(sym, bodyExprs, fnCtx)
                   end overwriteMethod
 
                   clsLikeDefn.methods.foreach:
@@ -2554,7 +2553,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
 
                 case defn =>
                   S(errExpr(
-                    Ls(msg"WatBuilder::returningTerm for Define(...) not implemented yet" -> defn.sym.toLoc),
+                    Ls(msg"WasmBuilder::returningTerm for Define(...) not implemented yet" -> defn.sym.toLoc),
                     extraInfo = S(defn.showAsTree),
                   ))
               end match
@@ -2567,18 +2566,18 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
         // Storage and calling conventions may widen a reference (e.g. a singleton's nullable global).
         // Restore the IR value's type at the return boundary so Block.returnType also describes the emitted value.
         // Nothing leaves the representation to the physical result slot and must preserve operand effects.
-        val resWat =
+        val resExpr =
           if isBottom(res) then funcCtx.resultType.fold(result(res))(castToValType(res, _, funcCtx.loc))
           else res.erasedType.flatMap(_.wasmType).fold(result(res))(castToValType(res, _, funcCtx.loc))
-        val returned = resWat.resultType match
+        val returned = resExpr.resultType match
           case S(refTy: RefType) =>
             refTy.heapType match
               case HeapType.Func =>
                 errExpr(Ls(msg"Returning function instances is not supported" -> res.toLoc))
               case typeidx: TypeIdx if ctx.getTypeInfo_!(typeidx).compType.isInstanceOf[FunctionType] =>
                 errExpr(Ls(msg"Returning function instances is not supported" -> res.toLoc))
-              case _ => resWat
-          case _ => resWat
+              case _ => resExpr
+          case _ => resExpr
 
         // Check each return against the physical signature. A return makes the surrounding expression
         // stack-polymorphic, so checking only the complete body's type misses incompatible operands.
@@ -2594,7 +2593,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
           case N =>
             Vector(errExpr(
               Ls(
-                msg"WatBuilder::returningTerm for Break(...) to unknown label `${label.nme}`" -> label.toLoc,
+                msg"WasmBuilder::returningTerm for Break(...) to unknown label `${label.nme}`" -> label.toLoc,
               ),
               extraInfo = S(t.showAsTree),
             ))
@@ -2606,14 +2605,14 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
               case N =>
                 Vector(errExpr(
                   Ls(
-                    msg"WatBuilder::returningTerm for Continue(...) to non-loop label `${label.nme}`" -> label.toLoc,
+                    msg"WasmBuilder::returningTerm for Continue(...) to non-loop label `${label.nme}`" -> label.toLoc,
                   ),
                   extraInfo = S(t.showAsTree),
                 ))
           case N =>
             Vector(errExpr(
               Ls(
-                msg"WatBuilder::returningTerm for Continue(...) to unknown label `${label.nme}`" -> label.toLoc,
+                msg"WasmBuilder::returningTerm for Continue(...) to unknown label `${label.nme}`" -> label.toLoc,
               ),
               extraInfo = S(t.showAsTree),
             ))
@@ -2762,7 +2761,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                   case _ =>
                     break(errExpr(
                       Ls(
-                        msg"WatBuilder::returningTerm for Match(...) with case `${cse.toString}` not implemented yet" ->
+                        msg"WasmBuilder::returningTerm for Match(...) with case `${cse.toString}` not implemented yet" ->
                           N,
                       ),
                       extraInfo = S(cse.toString),
@@ -2785,20 +2784,20 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
       // * Later, it will be implemented using intrinsic function.
       case TryBlock(sub, _, _) =>
         Vector(errExpr(
-          Ls(msg"WatBuilder::returningTerm for TryBlock(...) not implemented yet" -> N),
+          Ls(msg"WasmBuilder::returningTerm for TryBlock(...) not implemented yet" -> N),
           extraInfo = S(sub.showAsTree),
         ))
 
       case Throw(res, _) =>
-        val excWat = result(res)
-        Vector(`throw`(exnTagIdx, Seq(excWat)))
+        val excExpr = result(res)
+        Vector(`throw`(exnTagIdx, Seq(excExpr)))
 
       case End(_) => Vector.empty
       case Unreachable(_) => Vector(unreachable)
 
       case t =>
         Vector(errExpr(
-          Ls(msg"WatBuilder::returningTerm for ${t.getClass.getSimpleName} block not implemented yet" -> N),
+          Ls(msg"WasmBuilder::returningTerm for ${t.getClass.getSimpleName} block not implemented yet" -> N),
           extraInfo = S(t.showAsTree),
         ))
     end match
@@ -2964,7 +2963,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
               sym = TempSymbol(
                 N,
                 initErasedType = S(ErasedType.Str),
-                s.take(WatBuilder.StringConstantIdentMaxLength),
+                s.take(WasmBuilder.StringConstantIdentMaxLength),
               ),
             ))
 
@@ -3005,4 +3004,4 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
     genFuncBody(params :: Nil, thisSym = thisSym, resultType = resultType, loc = loc, paramTypes = paramTypes):
       functionBody(body)
 
-end WatBuilder
+end WasmBuilder

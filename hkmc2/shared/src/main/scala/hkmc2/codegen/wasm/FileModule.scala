@@ -1,7 +1,6 @@
 package hkmc2
 package codegen
 package wasm
-package text
 
 import hkmc2.utils.*, shorthands.*
 import semantics.*, Elaborator.State
@@ -66,7 +65,7 @@ final case class FileImport(name: Str, interface: FileInterface)
   */
 final case class FileCompilation(imports: Vector[FileImport], sourceImports: Set[ImportSymbol])
 
-/** One export namespace, independent of internal WAT scopes and state-local UIDs. */
+/** One export namespace, independent of internal Wasm scopes and state-local UIDs. */
 final class FileExportNames(using State, Elaborator.Ctx):
   private val scope = utils.Scope.empty(utils.Scope.Cfg.default)
   private val names = mutable.Map.empty[(ValueSymbol, Str, Opt[Str] -> Opt[Str]), Str]

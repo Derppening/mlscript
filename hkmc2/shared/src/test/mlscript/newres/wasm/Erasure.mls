@@ -360,4 +360,4 @@ add(const(41)) \ const(1)
 :ge
 let saved = const(1)
 set saved = const(2) in saved
-//│ ═══[COMPILATION ERROR] WatBuilder::returningTerm for TryBlock(...) not implemented yet
+//│ ═══[COMPILATION ERROR] WasmBuilder::returningTerm for TryBlock(...) not implemented yet

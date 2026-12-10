@@ -1,7 +1,6 @@
 package hkmc2
 package codegen
 package wasm
-package text
 
 import hkmc2.utils.*, shorthands.*
 
@@ -19,22 +18,22 @@ import scala.collection.Map
   * A class or object symbol identifies its struct type and constructor, and a term symbol identifies a class method:
   * the IR names these definitions directly, while their block members can be shared with other definitions.
   */
-private[text] type ExternSymbol = BlockMemberSymbol | BaseTypeSymbol | TermSymbol | TempSymbol
+private[wasm] type ExternSymbol = BlockMemberSymbol | BaseTypeSymbol | TermSymbol | TempSymbol
 
-/** Symbols that identify a Wasm function, global, or type and supply the base of its WAT name. */
-private[text] type WasmSymbol = ScopedSymbol | BaseTypeSymbol | TermSymbol
+/** Symbols that identify a Wasm function, global, or type and supply the base of its Wasm name. */
+private[wasm] type WasmSymbol = ScopedSymbol | BaseTypeSymbol | TermSymbol
 
 /** Symbols that identify a named Wasm type: a class or object definition, or a synthetic block member that the
   * backend creates for one of its built-in layouts (such as the object header).
   */
-private[text] type TypeKey = BaseTypeSymbol | BlockMemberSymbol
+private[wasm] type TypeKey = BaseTypeSymbol | BlockMemberSymbol
 
 /** The symbol of the class or object that owns `cls`'s Wasm type, RTTI, and virtual table. */
-private[text] def baseTypeSymbol(cls: ClassLikeSymbol): BaseTypeSymbol = cls match
+private[wasm] def baseTypeSymbol(cls: ClassLikeSymbol): BaseTypeSymbol = cls match
   case cls: ClassSymbol => cls
   case obj: ModuleOrObjectSymbol => obj
 
-private[text] object ExternSymbol:
+private[wasm] object ExternSymbol:
   /** Class constructors and explicit function companions share a source name but have distinct Wasm functions. Imports
     * and calls must use the same identity.
     */
@@ -45,7 +44,7 @@ private[text] object ExternSymbol:
       case _ => bms
 
 /** Symbols that can be lowered into a global or local slot in a Wasm function (i.e. parameters and locals). */
-private[text] type SlotSymbol = InnerSymbol | ScopedSymbol
+private[wasm] type SlotSymbol = InnerSymbol | ScopedSymbol
 
 extension (doc: Document)
   /** Surrounds a document by the given `prefix` and `suffix`, unless the document is empty. */
@@ -56,14 +55,14 @@ extension (doc: Document)
     doc.optionUnless(_.isEmpty).fold(doc): doc =>
       doc"$prefix$doc$postfix"
 
-/** Base name for WAT identifiers and exports. The prelude unit object is spelled `()` in source and `Unit` in Wasm. */
-private[text] def wasmName(sym: WasmSymbol, wrap: Opt[Str] -> Opt[Str])(using Elaborator.Ctx): Str =
+/** Base name for Wasm identifiers and exports. The prelude unit object is spelled `()` in source and `Unit` in Wasm. */
+private[wasm] def wasmName(sym: WasmSymbol, wrap: Opt[Str] -> Opt[Str])(using Elaborator.Ctx): Str =
   val name = if sym is Elaborator.ctx.builtins.Unit then "Unit" else sym.nme
   wrap._1.fold("")(_ + "_") + name + wrap._2.fold("")("_" + _)
 
-/** Each WAT namespace owns bindings for (origin symbol, representation). Wrapped names must
+/** Each Wasm namespace owns bindings for (origin symbol, representation). Wrapped names must
   * use the same allocator as ordinary names: a suffix is not a reservation of that spelling. */
-private[text] final class WasmScope(using State, Elaborator.Ctx):
+private[wasm] final class WasmScope(using State, Elaborator.Ctx):
   private val scope = Scope.empty(Scope.Cfg.default)
   private val bindings = scala.collection.mutable.Map.empty[(WasmSymbol, Opt[Str] -> Opt[Str]), Str]
   def allocateOrGetNameWrapped(sym: WasmSymbol, wrap: Opt[Str] -> Opt[Str])(using Raise): Str =

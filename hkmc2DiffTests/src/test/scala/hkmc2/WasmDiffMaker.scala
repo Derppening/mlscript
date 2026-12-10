@@ -9,7 +9,6 @@ import document.*
 import semantics.*
 import semantics.Elaborator
 import semantics.Term.Blk
-import text.{WatBuilder, FileImport, FileCompilation, CompiledWasmFile, FileInterface}
 import Diagnostic.Source
 import Message.MessageContext
 
@@ -118,7 +117,7 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
         val fileImports = Vector(FileImport("system", runtime.compiled.interface)) ++
           linkedFiles.values.toVector.zipWithIndex.map { case ((_, compiled), i) => FileImport(s"module$i", compiled.interface) } ++
           worksheetInterfaces.toVector.zipWithIndex.map((abi, i) => FileImport(s"repl$i", abi))
-        WatBuilder.fresh(FileCompilation(fileImports, sourceImports.toSet))
+        WasmBuilder.fresh(FileCompilation(fileImports, sourceImports.toSet))
           .worksheetModule(pgrm, wd, symbolsToPreserve)
       val modWat = compiled.module.wat
       val mainFnNme = compiled.module.entryName

@@ -34,4 +34,4 @@ throw false
 :ge
 let x = 1
 set x += 1 in x
-//│ ═══[COMPILATION ERROR] WatBuilder::returningTerm for TryBlock(...) not implemented yet
+//│ ═══[COMPILATION ERROR] WasmBuilder::returningTerm for TryBlock(...) not implemented yet

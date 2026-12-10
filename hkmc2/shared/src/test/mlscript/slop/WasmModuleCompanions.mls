@@ -26,7 +26,7 @@ class Point(val x) with
 module Point with
   fun origin() = new Point(0)
 Point.origin().get()
-//│ ╔══[COMPILATION ERROR] WatBuilder::returningTerm for ClsLikeDefn(...) where `companion.isDefined` not implemented yet
+//│ ╔══[COMPILATION ERROR] WasmBuilder::returningTerm for ClsLikeDefn(...) where `companion.isDefined` not implemented yet
 //│ ║  l.+1: 	class Point(val x) with
 //│ ║        	^^^^^^^^^^^^^^^^^^^^^^^
 //│ ║  l.+2: 	  fun get() = x

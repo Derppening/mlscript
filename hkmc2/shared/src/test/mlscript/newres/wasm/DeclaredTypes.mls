@@ -20,8 +20,8 @@ read(Box(Item(42)))
 class Foo[X](val f: X -> X)
 fun test[A](x: Foo[[A, Int]]) = x.f
 test(new Foo(arg => [arg.0 + 1, arg.1 + 2]))([1, 2])
-//│ ═══[COMPILATION ERROR] WatBuilder::returningTerm for FunDefn(...) where `!sym.nameIsMeaningful` not implemented yet
-//│ ╔══[COMPILATION ERROR] Expected WAT of `fun` expression in Call(...) to have a `(ref <typeidx>)` type
+//│ ═══[COMPILATION ERROR] WasmBuilder::returningTerm for FunDefn(...) where `!sym.nameIsMeaningful` not implemented yet
+//│ ╔══[COMPILATION ERROR] Expected the compiled `fun` expression in Call(...) to have a `(ref <typeidx>)` type
 //│ ║  l.+3: 	test(new Foo(arg => [arg.0 + 1, arg.1 + 2]))([1, 2])
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -45,6 +45,6 @@ xs.0
 :expect 42
 fun increment(x: Int): Int = x + 1
 [increment].0(41)
-//│ ╔══[COMPILATION ERROR] Expected WAT of `fun` expression in Call(...) to have a `(ref <typeidx>)` type
+//│ ╔══[COMPILATION ERROR] Expected the compiled `fun` expression in Call(...) to have a `(ref <typeidx>)` type
 //│ ║  l.+2: 	[increment].0(41)
 //│ ╙──      	^^^^^^^^^^^^^^^^^

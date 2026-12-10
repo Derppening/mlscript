@@ -264,7 +264,7 @@ broadExit(1)
 
 // An adapted example of the above, but with `Int31` and `Int32` instead.
 // This will result in a compilation error as the two `Int{31,32}` types have no common representation, causing
-// `TailRecOpt` to emit errors when inserting casts to reconcile the types, and `WatBuilder` to also emit errors since
+// `TailRecOpt` to emit errors when inserting casts to reconcile the types, and `WasmBuilder` to also emit errors since
 // the types are incompatible.
 :ge
 fun sccF(): Int31 = wasm.ref.i31(sccG())

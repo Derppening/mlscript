@@ -1,5 +1,5 @@
 package hkmc2
-package codegen.wasm.text
+package codegen.wasm
 
 import hkmc2.utils.*, shorthands.*
 
@@ -12,11 +12,11 @@ object Instructions:
       children: Seq[Expr],
       resultTypes: Seq[Result],
   ): FoldedInstr =
-    val labelWat = label.map(lbl => doc"$$$lbl")
+    val labelArg = label.map(lbl => doc"$$$lbl")
 
     FoldedInstr(
       mnemonic = "block",
-      instrargs = labelWat.toSeq ++ resultTypes,
+      instrargs = labelArg.toSeq ++ resultTypes,
       stackargs = children,
       resultTypes = resultTypes.map(_.valtype),
     )
@@ -27,11 +27,11 @@ object Instructions:
       children: Seq[Expr],
       resultTypes: Seq[Result],
   ): FoldedInstr =
-    val labelWat = label.map(lbl => doc"$$$lbl")
+    val labelArg = label.map(lbl => doc"$$$lbl")
 
     FoldedInstr(
       mnemonic = "loop",
-      instrargs = labelWat.toSeq ++ resultTypes,
+      instrargs = labelArg.toSeq ++ resultTypes,
       stackargs = children,
       resultTypes = resultTypes.map(_.valtype),
     )

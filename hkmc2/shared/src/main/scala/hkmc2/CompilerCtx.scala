@@ -388,7 +388,7 @@ object CompilerCache:
     // and avoid rebuilding shared dependencies. JS import names already live in the cached frontend
     // artifact, so importers do not need the generated JS.
     // Request dependencies before entering this artifact's lock.
-    private var cachedWasm: Opt[codegen.wasm.text.CompiledWasmFile] = N
+    private var cachedWasm: Opt[codegen.wasm.CompiledWasmFile] = N
     def materialize(outputs: Ls[(io.Path, Str)])(using cctx: CompilerCtx): Unit = synchronized:
       outputs.foreach: (path, content) =>
         if !cctx.fs.exists(path) || cctx.fs.read(path) =/= content then cctx.fs.write(path, content)
@@ -398,7 +398,7 @@ object CompilerCache:
       * errors again. The artifact of the runtime unit holds the Wasm system module, which provides
       * the singleton for the prelude's `()` object (see `WasmCompiler.runtime`). The runtime unit compiles to
       * JavaScript, and no Wasm file can import it, so it has no Wasm module of its own. */
-    def compiledWasm(build: => Opt[codegen.wasm.text.CompiledWasmFile]): Opt[codegen.wasm.text.CompiledWasmFile] =
+    def compiledWasm(build: => Opt[codegen.wasm.CompiledWasmFile]): Opt[codegen.wasm.CompiledWasmFile] =
       synchronized:
         if cachedWasm.isEmpty then cachedWasm = build
         cachedWasm

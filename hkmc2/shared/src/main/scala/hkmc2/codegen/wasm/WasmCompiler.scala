@@ -6,7 +6,6 @@ import hkmc2.utils.*, shorthands.*
 import hkmc2.Message.MessageContext
 import semantics.*, Elaborator.State
 import CompilerCache.Artifact
-import text.*
 import js.JSBuilder.makeStringLiteral
 import scala.collection.mutable
 
@@ -81,7 +80,7 @@ export default undefined;
     val wat = source.up / "RuntimeWasm.wat"
     artifact.compiledWasm:
       WasmCompiler.unlessFailed(summon[Raise]): raise =>
-        WatBuilder.runtimeModule(using artifact.ctx, tl, artifact.state, raise)
+        WasmBuilder.runtimeModule(using artifact.ctx, tl, artifact.state, raise)
     .map: compiled =>
       artifact.materialize((wat -> compiled.module.wat.mkString(100)) :: Nil)
       WasmRuntime(runtimeLoaderPath, wat, compiled)
@@ -123,7 +122,7 @@ export default undefined;
             given State = art.state
             given Elaborator.Ctx = art.ctx
             val sourceSymbols = art.sourceImports.iterator.map(_.sym).toSet
-            WatBuilder.fresh(FileCompilation(bindings, sourceSymbols)).fileModule(
+            WasmBuilder.fresh(FileCompilation(bindings, sourceSymbols)).fileModule(
               art.ir.copy(imports = art.ir.imports.filterNot(_._1 == State.runtimeSymbol)), art.compilationUnit.defaultExport, path.up)
         .map: compiled =>
           val watPath = output(path, ".wat")
