@@ -462,39 +462,236 @@ sealed abstract class ElemSegment(
 
   /** Applies abbreviations on the `elemlist` if a simpler replacement is available. */
   protected def abbrevElemList: Document =
-    if elemlist._2.forall(_.mnemonic == "ref.func") then
-      doc"func${
-          elemlist._2.map: e =>
-            e.instrargs.head match
-              case a: ToWat => a.toWat
-              case a: Document => a
-          .mkDocument(doc" ").surroundUnlessEmpty(doc" ")
-        }"
+    val funcRefs = elemlist._2.collect:
+      case FoldedInstr(op = Op.RefFunc, instrargs = Seq(Imm.Idx(idx: FuncIdx))) => idx
+    if funcRefs.sizeCompare(elemlist._2) == 0 then
+      doc"func${funcRefs.map(_.toWat).mkDocument(doc" ").surroundUnlessEmpty(doc" ")}"
     else
       doc"${elemlist._1.toWat}${elemlist._2.map(_.toWat).mkDocument(doc" ").surroundUnlessEmpty(doc" ")}"
 end ElemSegment
 
+/** The binary encoding of an [[Op]]. */
+enum OpEncoding:
+  /** A single opcode byte. */
+  case Single(code: Int)
+
+  /** A prefix byte followed by a sub-opcode, which is encoded as an unsigned LEB128 `u32`. */
+  case Prefixed(prefix: Int, sub: Int)
+
+  /** A prefix byte followed by a sub-opcode chosen by the nullability of the instruction's [[Imm.Ref]] immediate:
+    * `nonNullable` for a `(ref ht)` target and `nullable` for a `(ref null ht)` target.
+    */
+  case PrefixedByNullability(prefix: Int, nonNullable: Int, nullable: Int)
+
+  /** No encoding of its own: an arm of a folded `if`. In the binary format, the arms' instructions follow the `if`
+    * directly, separated by an `else` (`0x05`) delimiter before an `else` arm and terminated by `end` (`0x0B`).
+    */
+  case IfArm
+
+import OpEncoding.{IfArm, Prefixed, PrefixedByNullability, Single}
+
+/** A Wasm instruction operator: identifies an instruction emitted by the backend, independent of its immediates and
+  * operands, and carries the instruction's text-format mnemonic and its binary encoding.
+  *
+  * Opcodes follow the WebAssembly 3.0 specification, which includes the GC, typed function references and exception
+  * handling instructions. GC instructions use the `0xFB` prefix; their sub-opcodes are written in decimal, as in the
+  * specification.
+  */
+enum Op(val mnemonic: Str, val encoding: OpEncoding):
+  case Unreachable extends Op("unreachable", Single(0x00))
+  case Nop extends Op("nop", Single(0x01))
+  case Block extends Op("block", Single(0x02))
+  case Loop extends Op("loop", Single(0x03))
+  case If extends Op("if", Single(0x04))
+  case Then extends Op("then", IfArm)
+  case Else extends Op("else", IfArm)
+  case Throw extends Op("throw", Single(0x08))
+  case Br extends Op("br", Single(0x0C))
+  case Return extends Op("return", Single(0x0F))
+  case Call extends Op("call", Single(0x10))
+  case CallRef extends Op("call_ref", Single(0x14))
+  case Drop extends Op("drop", Single(0x1A))
+
+  case LocalGet extends Op("local.get", Single(0x20))
+  case LocalSet extends Op("local.set", Single(0x21))
+  case LocalTee extends Op("local.tee", Single(0x22))
+  case GlobalGet extends Op("global.get", Single(0x23))
+  case GlobalSet extends Op("global.set", Single(0x24))
+
+  case I32Const extends Op("i32.const", Single(0x41))
+  case I64Const extends Op("i64.const", Single(0x42))
+  case F32Const extends Op("f32.const", Single(0x43))
+  case F64Const extends Op("f64.const", Single(0x44))
+
+  case I32Eqz extends Op("i32.eqz", Single(0x45))
+  case I32Eq extends Op("i32.eq", Single(0x46))
+  case I32Ne extends Op("i32.ne", Single(0x47))
+  case I32LtS extends Op("i32.lt_s", Single(0x48))
+  case I32GtS extends Op("i32.gt_s", Single(0x4A))
+  case I32LeS extends Op("i32.le_s", Single(0x4C))
+  case I32GeS extends Op("i32.ge_s", Single(0x4E))
+  case I32GeU extends Op("i32.ge_u", Single(0x4F))
+
+  case I64Eqz extends Op("i64.eqz", Single(0x50))
+  case I64Eq extends Op("i64.eq", Single(0x51))
+  case I64Ne extends Op("i64.ne", Single(0x52))
+  case I64LtS extends Op("i64.lt_s", Single(0x53))
+  case I64GtS extends Op("i64.gt_s", Single(0x55))
+  case I64LeS extends Op("i64.le_s", Single(0x57))
+  case I64GeS extends Op("i64.ge_s", Single(0x59))
+  case I64GeU extends Op("i64.ge_u", Single(0x5A))
+
+  case F32Eq extends Op("f32.eq", Single(0x5B))
+  case F32Ne extends Op("f32.ne", Single(0x5C))
+  case F32Lt extends Op("f32.lt", Single(0x5D))
+  case F32Gt extends Op("f32.gt", Single(0x5E))
+  case F32Le extends Op("f32.le", Single(0x5F))
+  case F32Ge extends Op("f32.ge", Single(0x60))
+
+  case F64Eq extends Op("f64.eq", Single(0x61))
+  case F64Ne extends Op("f64.ne", Single(0x62))
+  case F64Lt extends Op("f64.lt", Single(0x63))
+  case F64Gt extends Op("f64.gt", Single(0x64))
+  case F64Le extends Op("f64.le", Single(0x65))
+  case F64Ge extends Op("f64.ge", Single(0x66))
+
+  case I32Add extends Op("i32.add", Single(0x6A))
+  case I32Sub extends Op("i32.sub", Single(0x6B))
+  case I32Mul extends Op("i32.mul", Single(0x6C))
+  case I32DivS extends Op("i32.div_s", Single(0x6D))
+  case I32RemS extends Op("i32.rem_s", Single(0x6F))
+  case I32And extends Op("i32.and", Single(0x71))
+  case I32Or extends Op("i32.or", Single(0x72))
+  case I32Shl extends Op("i32.shl", Single(0x74))
+  case I32ShrS extends Op("i32.shr_s", Single(0x75))
+  case I32ShrU extends Op("i32.shr_u", Single(0x76))
+
+  case I64Add extends Op("i64.add", Single(0x7C))
+  case I64Sub extends Op("i64.sub", Single(0x7D))
+  case I64Mul extends Op("i64.mul", Single(0x7E))
+  case I64DivS extends Op("i64.div_s", Single(0x7F))
+  case I64RemS extends Op("i64.rem_s", Single(0x81))
+  case I64And extends Op("i64.and", Single(0x83))
+  case I64Or extends Op("i64.or", Single(0x84))
+  case I64Shl extends Op("i64.shl", Single(0x86))
+  case I64ShrS extends Op("i64.shr_s", Single(0x87))
+  case I64ShrU extends Op("i64.shr_u", Single(0x88))
+
+  case F32Abs extends Op("f32.abs", Single(0x8B))
+  case F32Neg extends Op("f32.neg", Single(0x8C))
+  case F32Sqrt extends Op("f32.sqrt", Single(0x91))
+  case F32Add extends Op("f32.add", Single(0x92))
+  case F32Sub extends Op("f32.sub", Single(0x93))
+  case F32Mul extends Op("f32.mul", Single(0x94))
+  case F32Div extends Op("f32.div", Single(0x95))
+  case F32Min extends Op("f32.min", Single(0x96))
+  case F32Max extends Op("f32.max", Single(0x97))
+
+  case F64Abs extends Op("f64.abs", Single(0x99))
+  case F64Neg extends Op("f64.neg", Single(0x9A))
+  case F64Sqrt extends Op("f64.sqrt", Single(0x9F))
+  case F64Add extends Op("f64.add", Single(0xA0))
+  case F64Sub extends Op("f64.sub", Single(0xA1))
+  case F64Mul extends Op("f64.mul", Single(0xA2))
+  case F64Div extends Op("f64.div", Single(0xA3))
+  case F64Min extends Op("f64.min", Single(0xA4))
+  case F64Max extends Op("f64.max", Single(0xA5))
+
+  case I32WrapI64 extends Op("i32.wrap_i64", Single(0xA7))
+  case I32ReinterpretF32 extends Op("i32.reinterpret_f32", Single(0xBC))
+  case I64ReinterpretF64 extends Op("i64.reinterpret_f64", Single(0xBD))
+  case F32ReinterpretI32 extends Op("f32.reinterpret_i32", Single(0xBE))
+  case F64ReinterpretI64 extends Op("f64.reinterpret_i64", Single(0xBF))
+
+  case RefNull extends Op("ref.null", Single(0xD0))
+  case RefIsNull extends Op("ref.is_null", Single(0xD1))
+  case RefFunc extends Op("ref.func", Single(0xD2))
+  case RefEq extends Op("ref.eq", Single(0xD3))
+
+  case StructNew extends Op("struct.new", Prefixed(0xFB, 0))
+  case StructNewDefault extends Op("struct.new_default", Prefixed(0xFB, 1))
+  case StructGet extends Op("struct.get", Prefixed(0xFB, 2))
+  case StructSet extends Op("struct.set", Prefixed(0xFB, 5))
+  case ArrayNewFixed extends Op("array.new_fixed", Prefixed(0xFB, 8))
+  case ArrayGet extends Op("array.get", Prefixed(0xFB, 11))
+  case ArraySet extends Op("array.set", Prefixed(0xFB, 14))
+  case ArrayLen extends Op("array.len", Prefixed(0xFB, 15))
+  case RefTest extends Op("ref.test", PrefixedByNullability(0xFB, nonNullable = 20, nullable = 21))
+  case RefCast extends Op("ref.cast", PrefixedByNullability(0xFB, nonNullable = 22, nullable = 23))
+  case RefI31 extends Op("ref.i31", Prefixed(0xFB, 28))
+  case I31GetS extends Op("i31.get_s", Prefixed(0xFB, 29))
+  case I31GetU extends Op("i31.get_u", Prefixed(0xFB, 30))
+end Op
+
+/** An immediate of an instruction: an operand encoded in the instruction itself rather than taken from the operand
+  * stack.
+  */
+enum Imm extends ToWat:
+  /** An index into the index space of `idx`'s kind. */
+  case Idx(idx: CtxIdx)
+
+  /** A heap type, e.g. the type of the null reference created by `ref.null`. */
+  case Heap(heapType: HeapType)
+
+  /** A reference type, e.g. the target type of `ref.test` and `ref.cast`. */
+  case Ref(refType: RefType)
+
+  /** The result types of a structured control instruction (`block`, `loop` or `if`). */
+  case BlockTy(results: Seq[Result])
+
+  /** The label bound by a structured control instruction. */
+  case LabelDef(label: Str)
+
+  /** A branch target: the label bound by an enclosing structured control instruction. */
+  case LabelRef(label: Str)
+
+  case I32(value: Int)
+  case I64(value: Long)
+  case F32(value: Float)
+  case F64(value: Double)
+
+  /** An element count, e.g. the number of operands of `array.new_fixed`. */
+  case Count(value: Int)
+
+  def toWat: Document = this match
+    case Idx(idx) => idx.toWat
+    case Heap(heapType) => heapType.toWat
+    case Ref(refType) => refType.toWat
+    // * Renders as the empty document if there are no results, which `FoldedInstr.toWat` omits with its separator.
+    case BlockTy(results) => results.map(_.toWat).mkDocument(doc" ")
+    case LabelDef(label) => doc"$$$label"
+    case LabelRef(label) => doc"$$$label"
+    case I32(value) => doc"${value.toString}"
+    case I64(value) => doc"${value.toString}"
+    case F32(value) => doc"${Instructions.FloatInstrs.litWat(value)}"
+    case F64(value) => doc"${Instructions.FloatInstrs.litWat(value)}"
+    case Count(value) => doc"$value"
+end Imm
+
 /** An abstraction over a generic WebAssembly instructions.
   */
 sealed abstract class Instruction extends ToWat:
+  /** The operator of the instruction. */
+  val op: Op
+
   /** The mnemonic of the instruction, e.g. "i32.add". */
-  val mnemonic: String
+  def mnemonic: Str = op.mnemonic
 
   /** The arguments to the instruction. Note that this only includes arguments that are directly part of the
     * instruction, not the stack arguments.
     *
-    * For example, for `i32.add` this would be empty, but for `i32.const 42`, this would be `Seq(doc"42")`.
+    * For example, for `i32.add` this would be empty, but for `i32.const 42`, this would be `Seq(Imm.I32(42))`.
     */
-  val instrargs: Seq[ToWat | Document]
+  val instrargs: Seq[Imm]
 
 object FoldedInstr:
   def apply(
-      mnemonic: Str,
-      instrargs: Seq[ToWat | Document],
+      op: Op,
+      instrargs: Seq[Imm],
       stackargs: Seq[FoldedInstr],
       resultType: Opt[Type],
   ): FoldedInstr =
-    new FoldedInstr(mnemonic, instrargs, stackargs, resultType.toSeq)
+    new FoldedInstr(op, instrargs, stackargs, resultType.toSeq)
 
 /** A WebAssembly folded instruction.
   *
@@ -502,8 +699,8 @@ object FoldedInstr:
   *   The stack arguments of the instruction.
   */
 case class FoldedInstr(
-    mnemonic: Str,
-    instrargs: Seq[ToWat | Document],
+    op: Op,
+    instrargs: Seq[Imm],
     stackargs: Seq[Expr],
     resultTypes: Seq[Type],
 ) extends Instruction:
@@ -533,11 +730,7 @@ case class FoldedInstr(
         s"resultType called on instruction `$mnemonic` with multi-value result type: ${tys.map(ty => doc"`${ty.toWat}`").mkDocument(doc"[", doc", ", doc"]").mkString()}"
 
   def toWat: Document = doc"($mnemonic${
-      instrargs.map: a =>
-        a match
-          case a: ToWat => a.toWat
-          case a: Document => a
-      .mkDocument(doc" ").surroundUnlessEmpty(doc" ")
+      instrargs.map(_.toWat).mkDocument(doc" ").surroundUnlessEmpty(doc" ")
     } #{ ${
       stackargs.map(_.toWat).mkDocument(doc" # ").surroundUnlessEmpty(doc" # ")
     } #} )"

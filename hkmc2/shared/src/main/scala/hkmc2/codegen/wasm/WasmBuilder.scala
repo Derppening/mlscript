@@ -17,14 +17,6 @@ import scala.collection.mutable.{ArrayBuffer as ArrayBuf, LinkedHashMap, Queue}
 import scala.util.boundary, boundary.break
 import sourcecode.Line
 
-extension (instr: FoldedInstr)
-  /** Returns the mneomic prefix of this instruction.
-    *
-    * For example, for `local.get` it returns `Some("local")`, and for `nop` it returns `None`.
-    */
-  private def mnemonicPrefix: Opt[Str] =
-    instr.mnemonic.split('.').optionUnless(_.size == 1).map(_.head)
-
 /** Whether `sym` is one of the builtin classes boxed as `i31ref`, i.e. `Int`, `Int31`, and `Bool`. */
 private def isBoxedAsI31(sym: Symbol, ctx: Ctx): Bool =
   val builtins = ctx.elabCtx.builtins
