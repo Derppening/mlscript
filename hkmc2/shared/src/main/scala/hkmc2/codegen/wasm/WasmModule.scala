@@ -4,8 +4,6 @@ package wasm
 
 import hkmc2.utils.*, shorthands.*
 
-import document.*
-
 /** A complete Wasm module, as built by [[WasmBuilder]] and read by its serializers.
   *
   * The module is an immutable value that refers to no builder state. Each sequence lists its entities in the order in
@@ -25,53 +23,27 @@ final case class WasmModule(
     funcs: Vector[WasmModule.FuncDef],
     data: Vector[DataSegment],
     elems: Vector[ElemSegment],
-) extends ToWat:
-
-  def toWat: Document =
-    val imports: Iterator[Import[?]] = funcImports.iterator ++ globalImports ++ memImports ++ tagImports
-    doc"(module #{  # ${
-        (
-          types.iterator.map(_.toWat)
-            ++ imports.map(_.toWat)
-            ++ tags.iterator.map(_.toWat)
-            ++ globals.iterator.map(_.toWat)
-            ++ memories.iterator.map(_.toWat)
-            ++ funcs.iterator.map(_.toWat)
-            ++ data.iterator.map(_.toWat)
-            ++ elems.iterator.map(_.toWat)
-        ).toSeq.mkDocument(doc" # ")
-      } #} )"
-end WasmModule
+)
 
 object WasmModule:
 
   /** A type definition. */
-  final case class TypeDef(id: SymIdx, compType: CompType) extends ToWat:
-    def toWat: Document = doc"(type ${id.toWat} ${compType.toWat})"
+  final case class TypeDef(id: SymIdx, compType: CompType)
 
   /** A recursion group of type definitions. A group of a single definition is declared without `rec`. */
-  final case class RecGroup(members: Vector[TypeDef]) extends ToWat:
-    def toWat: Document = members match
-      case Seq(member) => member.toWat
-      case _ => doc"(rec #{  # ${members.map(_.toWat).mkDocument(doc" # ")} #} )"
+  final case class RecGroup(members: Vector[TypeDef])
 
   /** An exception tag definition, whose payload is described by the function type `typeUse`. */
-  final case class TagDef(id: SymIdx, exportName: Str, typeUse: TypeUse) extends ToWat:
-    def toWat: Document =
-      doc"""(tag ${id.toWat} (export "$exportName") ${typeUse.toWat})"""
+  final case class TagDef(id: SymIdx, exportName: Str, typeUse: TypeUse)
 
   /** A global definition, initialized by the constant expression `init`. */
-  final case class GlobalDef(id: SymIdx, exportName: Str, globalType: GlobalType, init: Expr) extends ToWat:
-    def toWat: Document =
-      doc"""(global ${id.toWat} (export "$exportName") ${globalType.toWat} ${init.toWat})"""
+  final case class GlobalDef(id: SymIdx, exportName: Str, globalType: GlobalType, init: Expr)
 
   /** A linear memory definition. */
-  final case class MemDef(id: SymIdx, memType: MemType) extends ToWat:
-    def toWat: Document = doc"(memory ${id.toWat} ${memType.toWat})"
+  final case class MemDef(id: SymIdx, memType: MemType)
 
   /** A local variable of a function, other than its parameters. */
-  final case class Local(id: SymIdx, valType: ValType) extends ToWat:
-    def toWat: Document = doc"(local ${id.toWat} ${valType.toWat})"
+  final case class Local(id: SymIdx, valType: ValType)
 
   /** A function definition.
     *
@@ -89,11 +61,5 @@ object WasmModule:
       signature: SignatureType,
       locals: Vector[Local],
       body: Seq[Expr],
-  ) extends ToWat:
-    def toWat: Document =
-      doc"""(func ${id.toWat} (export "$exportName") ${typeUse.toWat}${
-          signature.toWat.surroundUnlessEmpty(doc" ")
-        } #{ ${
-          locals.map(_.toWat).mkDocument(doc" # ").surroundUnlessEmpty(doc" # ")
-        } # ${body.map(_.toWat).mkDocument(doc" # ")} #} )"""
+  )
 end WasmModule

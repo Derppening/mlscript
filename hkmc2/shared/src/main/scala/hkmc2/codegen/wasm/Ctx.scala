@@ -5,14 +5,13 @@ package wasm
 import hkmc2.utils.*, shorthands.*
 import hkmc2.utils.*
 
-import document.*
-import document.Document
 import semantics.{
   BaseTypeSymbol, BlockMemberSymbol, Elaborator, InnerSymbol, LabelSymbol, LocalVarSymbol, ModuleOrObjectSymbol, Symbol,
   TempSymbol, TermSymbol,
 },
   Elaborator.State
 import wasm.Param as WasmParam
+import text.WatPrinter
 import Instructions.*
 import Message.MessageContext
 
@@ -610,7 +609,7 @@ object Ctx:
 
   extension (ref: CtxIdx | ValueSymbol)
     private def prettyString: Str = ref match
-      case idx: CtxIdx => s"type index `${idx.toWat.mkString()}`"
+      case idx: CtxIdx => s"type index `${WatPrinter.show(idx)}`"
       case sym: ValueSymbol => s"symbol `${sym.toString}`"
 end Ctx
 
@@ -852,7 +851,7 @@ class Ctx(using Elaborator.Ctx, State):
         val existing = memories(idx) match
           case imp: Import[ExternType.Mem] => imp
           case _ => lastWords(
-              s"Expected an existing memory import \"$module\".\"$name\" for `${idx.toWat}`, got a definition instead.",
+              s"Expected an existing memory import \"$module\".\"$name\" for `${WatPrinter.show(idx)}`, got a definition instead.",
             )
         val newMin = existing.externType.memType.lim.min max minPages
         if newMin > existing.externType.memType.lim.min then

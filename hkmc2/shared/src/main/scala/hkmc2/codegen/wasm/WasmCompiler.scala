@@ -7,6 +7,7 @@ import hkmc2.Message.MessageContext
 import semantics.*, Elaborator.State
 import CompilerCache.Artifact
 import js.JSBuilder.makeStringLiteral
+import text.WatPrinter
 import scala.collection.mutable
 
 final case class WasmRuntime(path: io.Path, watPath: io.Path, compiled: CompiledWasmFile)
@@ -82,7 +83,7 @@ export default undefined;
       WasmCompiler.unlessFailed(summon[Raise]): raise =>
         WasmBuilder.runtimeModule(using artifact.ctx, tl, artifact.state, raise)
     .map: compiled =>
-      artifact.materialize((wat -> compiled.module.contents.toWat.mkString(100)) :: Nil)
+      artifact.materialize((wat -> WatPrinter.module(compiled.module.contents).mkString(100)) :: Nil)
       WasmRuntime(runtimeLoaderPath, wat, compiled)
 
   /** Compiles the Wasm modules of `artifact` and of the artifacts it imports, transitively, and writes their outputs.
@@ -139,7 +140,7 @@ const loaded = await RuntimeWasm.loadModule(import.meta.url, $metadata, ${WasmCo
 export const wasmExports = loaded.wasmExports;
 export default loaded.defaultExport;
 """
-          art.materialize(Ls(watPath -> compiled.module.contents.toWat.mkString(100), out -> loader))
+          art.materialize(Ls(watPath -> WatPrinter.module(compiled.module.contents).mkString(100), out -> loader))
           compiled
       end build
 

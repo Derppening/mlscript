@@ -358,24 +358,6 @@ object Instructions:
     def ge(lhs: Expr, rhs: Expr): FoldedInstr = comparison(ops.ge)(lhs, rhs)
   end FloatInstrs
 
-  object FloatInstrs:
-    /** Renders `value` as a WAT floating-point literal.
-      *
-      * Scala's own rendering is WAT-compatible for every finite value - the two agree on decimal and exponent syntax
-      * - but not for the three values that have no decimal spelling at all, which WAT writes as `inf`, `-inf` and
-      * `nan`.
-      */
-    def litWat(value: Float | Double): Str =
-      val widened = value match
-        case f: Float => f.toDouble
-        case d: Double => d
-      if widened.isNaN then "nan"
-      else if widened.isPosInfinity then "inf"
-      else if widened.isNegInfinity then "-inf"
-      // * Rendered from the operand itself rather than from `widened`, so that an `f32` is spelled in the shortest
-      // * form that round-trips at *its* precision, e.g. `0.1` rather than the widened `0.10000000149011612`.
-      else value.toString
-
   object i32 extends IntInstrs(I32Type, NumOps.i32, IntOps.i32):
     /** Creates an `i32.const` instruction. */
     def const(value: Int): FoldedInstr = constInstr(Imm.I32(value))

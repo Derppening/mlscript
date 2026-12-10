@@ -5,12 +5,11 @@ package wasm
 import hkmc2.utils.*, shorthands.*
 import hkmc2.utils.*
 
-import document.*
-import document.Document
 import semantics.*, Elaborator.State
 import syntax.{MachineNum, MachineNumType}
 import syntax.Tree.{BoolLit, DecLit, IntLit, MachineNumLit, StrLit, UnitLit, Ident}
 import wasm.{Import as WasmImport, SlotSymbol as WasmSlotSymbol, Param as WasmParam}
+import text.WatPrinter
 import Message.MessageContext
 
 import scala.collection.immutable.ArraySeq
@@ -477,9 +476,9 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
       case (ty, _) =>
         errExpr(
           Ls(msg"Cannot cast a Wasm value of type `${
-              ty.fold("(none)")(_.toWat.mkString())
-            }` to `${target.toWat.mkString()}` in a different type hierarchy" -> loc),
-          extraInfo = S(expr.toWat.mkString()),
+              ty.fold("(none)")(WatPrinter.show)
+            }` to `${WatPrinter.show(target)}` in a different type hierarchy" -> loc),
+          extraInfo = S(WatPrinter.show(expr)),
         )
 
   private def isBottom(r: codegen.Result): Bool =
@@ -534,7 +533,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
       case _: RefType =>
         lastWords(s"non-null ref field `${field.id}` requires an explicit initializer")
       case other =>
-        lastWords(s"unsupported default field type `${other.toWat.mkString()}` for eager object construction")
+        lastWords(s"unsupported default field type `${WatPrinter.show(other)}` for eager object construction")
 
   /** Returns `1` when `scrutTypeInfo` is equal to or descends from `targetTypeInfo`, else `0`. */
   private def isSubtypeByTypeInfo(
@@ -795,8 +794,8 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
     def report(what: Str, actual: ValType, expected: ValType): Unit =
       raise(ErrorReport(
         Ls(msg"Overriding method `${methodDef.sym.nme}` declares $what as `${
-            actual.toWat.mkString()
-          }`, but the method it overrides declares `${expected.toWat.mkString()}`" -> methodDef.sym.toLoc),
+            WatPrinter.show(actual)
+          }`, but the method it overrides declares `${WatPrinter.show(expected)}`" -> methodDef.sym.toLoc),
         source = Diagnostic.Source.Compilation,
       ))
     if declaredParamTypes(methodDef).size != slotInfo.paramTypes.size then raise:
@@ -858,7 +857,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
     val parentTypeIdx = parent.fold(baseObjectTypeIdx)(ctx.getType_!(_))
     val inheritedFields = ctx.getTypeInfo_!(parentTypeIdx).compType match
       case struct: StructType => struct.fields
-      case other => lastWords(s"Parent type must be a struct, found ${other.toWat.mkString()}")
+      case other => lastWords(s"Parent type must be a struct, found ${WatPrinter.show(other)}")
 
     val classFields = ctx.elabCtx.givenIn:
       fields.flatMap: f =>
@@ -1176,7 +1175,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
       case ty: RefType => ty.copy(nullable = true)
       case ty => ty
     val init = valType.zeroValue.getOrElse:
-      lastWords(s"unsupported global type `${valType.toWat.mkString()}` for `${sym.nme}`")
+      lastWords(s"unsupported global type `${WatPrinter.show(valType)}` for `${sym.nme}`")
     ctx.addGlobal(GlobalInfo(GlobalType(valType, mutable = true), init, sym))
   end registerGlobal
 
@@ -1188,7 +1187,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
       case struct: StructType => struct.fields
       case other =>
         lastWords(
-          s"expected struct RTTI parent type for $sym, found ${other.toWat.mkString()}",
+          s"expected struct RTTI parent type for $sym, found ${WatPrinter.show(other)}",
         )
 
     val parentVirtualMethodCount = parent.flatMap(ctx.getVirtualTable)
@@ -1404,7 +1403,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
           case _ +: rest =>
             getClassTypeInfoGlobal(sym).get +: rest.map((_, field) => defaultStructFieldValue(field))
           case Nil => lastWords(s"Expected instance struct for $sym to include $$typeinfo header")
-      case other => lastWords(s"Expected struct type for $sym, found ${other.toWat.mkString()}")
+      case other => lastWords(s"Expected struct type for $sym, found ${WatPrinter.show(other)}")
     struct.`new`(typeref, instanceFields)
 
   /** Calls the initializer with the receiver followed by the source constructor arguments. */
@@ -1660,7 +1659,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
           case ty =>
             return (_: Expr) =>
               errExpr(
-                msg"$errCtx expects an integer index but found ${ty.fold("(none)")(_.toWat.mkString())}" -> loc :: Nil,
+                msg"$errCtx expects an integer index but found ${ty.fold("(none)")(WatPrinter.show)}" -> loc :: Nil,
                 extraInfo = S(errExtra),
               )
 
@@ -1788,7 +1787,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
     val structInfo = ctx.getTypeInfo_!(thisSym)
     val fields = structInfo.compType match
       case ty: StructType => ty.fields
-      case _ => lastWords(s"Cannot select field from non-struct type: ${structInfo.compType.toWat.mkString()}")
+      case _ => lastWords(s"Cannot select field from non-struct type: ${WatPrinter.show(structInfo.compType)}")
     val exactOffset = fields.indexWhere(_._1 == sym)
     val offset = if exactOffset >= 0 then exactOffset else
       // A subclass symbol can name an inherited public slot. Resolve the alias from the
@@ -2048,9 +2047,9 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
                       s"Block IR: `${
                           fun.toString
                         }`\nCompiled WAT: `${
-                          base.toWat.mkString()
+                          WatPrinter.show(base)
                         }`\n... which has type `${
-                          ty.fold("(none)")(_.toWat.mkString())
+                          ty.fold("(none)")(WatPrinter.show)
                         }`",
                     ),
                   )
@@ -2937,7 +2936,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
           case S(ErasedType.Incompatible(lhs, rhs)) =>
             Vector(errExpr(
               Ls(msg"Wasm entry function has incompatible result types `${lhs.describe}` and `${rhs.describe}`" -> N),
-              extraInfo = S(entryBody.map(_.toWat.mkString()).mkString("\n")),
+              extraInfo = S(entryBody.map(WatPrinter.show).mkString("\n")),
             ))
           // A block with no returns places no constraint on the entry function's single-result signature.
           case _ => entryBody

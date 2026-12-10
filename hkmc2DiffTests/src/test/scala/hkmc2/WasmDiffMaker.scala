@@ -5,6 +5,7 @@ import hkmc2.utils.*, shorthands.*
 import codegen.*
 import codegen.js.JSBuilder
 import codegen.wasm.*
+import codegen.wasm.text.WatPrinter
 import document.*
 import semantics.*
 import semantics.Elaborator
@@ -119,7 +120,7 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
           worksheetInterfaces.toVector.zipWithIndex.map((abi, i) => FileImport(s"repl$i", abi))
         WasmBuilder.fresh(FileCompilation(fileImports, sourceImports.toSet))
           .worksheetModule(pgrm, wd, symbolsToPreserve)
-      val modWat = compiled.module.contents.toWat
+      val modWat = WatPrinter.module(compiled.module.contents)
       val mainFnNme = compiled.module.entryName
       val systemMemMinPages = compiled.module.systemMemMinPages
       val modWatJsLit = JSBuilder.makeStringLiteral(modWat.mkString(output.ColWidth))
