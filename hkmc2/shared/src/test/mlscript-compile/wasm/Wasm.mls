@@ -54,6 +54,11 @@ fun binaryenPrintFuncRes(wat, importObject, func) =
 
 fun worksheet(url: Str, entry: Str, native: dyn) = RuntimeWasm.worksheet(url, entry, native)
 
-fun printWorksheetResult(session: RuntimeWasm.Worksheet, wat: Str, entry: Str, pages: Int, index: Int) =
-  let result = session.run(wat, entry, pages, index)
+private fun printResult(result: dyn) =
   Predef.print(Runtime.render(result))
+
+fun printWorksheetResult(session: RuntimeWasm.Worksheet, wat: Str, entry: Str, pages: Int, index: Int) =
+  printResult(session.run(wat, entry, pages, index))
+
+fun printWorksheetBinaryResult(session: RuntimeWasm.Worksheet, binary: dyn, entry: Str, pages: Int, index: Int) =
+  printResult(session.runBinary(binary, entry, pages, index))

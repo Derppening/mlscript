@@ -1,0 +1,25 @@
+:.
+:wbin
+
+// Every block in this file runs from the compiler's own binary encoding of its module.
+
+
+fun add(x, y) = x + y
+add(1, 2)
+//│ Wasm result:
+//│ = 3
+
+class Point(val x, val y)
+let p = Point(3, 4)
+p.x * 10 + p.y
+//│ Wasm result:
+//│ = 34
+
+"Hello, binary!"
+//│ Wasm result:
+//│ = "Hello, binary!"
+
+// `add` and `p` are imported from the module of an earlier block.
+add(p.x, p.y)
+//│ Wasm result:
+//│ = 7

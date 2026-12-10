@@ -183,13 +183,22 @@ class Worksheet(val system: dyn, val native: dyn) with
     handlers.await(loadImports("file:///", paths, imports, native))
     ()
 
-  fun run(wat: Str, entry: Str, pages: Int, index: Int): dyn =
-    let instance = compileWat(wat, instanceImports(imports, pages), "worksheet")
+  // Instantiates a worksheet block with `load`, given the imports of the runtime, the
+  // loaded files and the earlier blocks, then runs its `entry` function and exposes its
+  // exports to later blocks as `repl<index>`.
+  private fun runWith(load: dyn -> dyn, entry: Str, pages: Int, index: Int): dyn =
+    let instance = load(instanceImports(imports, pages))
     let result = invoke(native, system.mlx_exn, instance.exports.(entry), [])
     // Publish only after entry execution succeeds; later blocks must never import
     // storage from an initializer that failed halfway through.
     set imports.("repl" + index) = instance.exports
     result
+
+  fun run(wat: Str, entry: Str, pages: Int, index: Int): dyn =
+    runWith(blockImports => compileWat(wat, blockImports, "worksheet"), entry, pages, index)
+
+  fun runBinary(binary: dyn, entry: Str, pages: Int, index: Int): dyn =
+    runWith(blockImports => instantiateBinary(binary, blockImports), entry, pages, index)
 
 @async
 fun worksheet(url: Str, entry: Str, native: dyn): Worksheet =

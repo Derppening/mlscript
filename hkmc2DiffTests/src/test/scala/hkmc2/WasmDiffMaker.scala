@@ -5,6 +5,7 @@ import hkmc2.utils.*, shorthands.*
 import codegen.*
 import codegen.js.JSBuilder
 import codegen.wasm.*
+import codegen.wasm.binary.BinaryEncoder
 import codegen.wasm.text.WatPrinter
 import document.*
 import semantics.*
@@ -26,6 +27,12 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
 
   /** Outputs the compiled module as folded text (i.e. S-expression). */
   val fwat = NullaryCommand("fwat")
+
+  /** Executes the compiled module from the bytes of [[BinaryEncoder]] rather than from Binaryen's
+    * assembly of the printed text. Only the block's own module is affected: the runtime and the file
+    * modules it imports load from their `.wat` files.
+    */
+  val wbin = NullaryCommand("wbin")
 
   private val baseScp: utils.Scope =
     utils.Scope.empty(utils.Scope.Cfg.default)
@@ -208,7 +215,12 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
       val blockIndex = worksheetInterfaces.size
       val entry = JSBuilder.makeStringLiteral(mainFnNme)
       val jsStr =
-        s"$wasmSuppNme.printWorksheetResult($wasmWorksheetNme, $modWatJsLit, $entry, $systemMemMinPages, $blockIndex);"
+        if wbin.isSet then
+          val binary = java.util.Base64.getEncoder.encodeToString(BinaryEncoder.encode(compiled.module.contents).toArray)
+          s"$wasmSuppNme.printWorksheetBinaryResult($wasmWorksheetNme, Buffer.from(\"$binary\", \"base64\"), " +
+            s"$entry, $systemMemMinPages, $blockIndex);"
+        else
+          s"$wasmSuppNme.printWorksheetResult($wasmWorksheetNme, $modWatJsLit, $entry, $systemMemMinPages, $blockIndex);"
       output("Wasm result:")
       mkQuery("", jsStr): out =>
         // Omit the last line which is always "undefined" or the unit.
