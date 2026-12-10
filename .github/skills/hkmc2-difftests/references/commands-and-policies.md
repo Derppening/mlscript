@@ -28,7 +28,7 @@
 - `:ignore`: ignore failures, but do not expect them, either.
 - `:wasm`: enable Wasm path.
 - `:wat`, `:fwat`, `:swat`: print Wasm text variants.
-- `:wbin`: execute the block's Wasm module from the compiler's binary encoder rather than from Binaryen's assembly of the printed text; imported runtime and file modules load from `.wat` either way.
+- `:wbin`: execute the block's Wasm module from the compiler's binary encoder rather than from Binaryen's assembly of the printed text; imported runtime and file modules load from their `.wasm` files either way.
 
 ## Debugging Commands
 - `:dp`: Debug parsing.

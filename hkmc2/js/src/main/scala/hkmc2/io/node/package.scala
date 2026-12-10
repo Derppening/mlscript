@@ -18,7 +18,10 @@ package object node:
   @JSImport("fs", JSImport.Namespace)
   object fs extends js.Object:
     def readFileSync(path: Str, encoding: Str): Str = js.native
+    /** Reads the raw bytes of a file, as a Node.js `Buffer`. */
+    def readFileSync(path: Str): js.typedarray.Uint8Array = js.native
     def writeFileSync(path: Str, data: Str): Unit = js.native
+    def writeFileSync(path: Str, data: js.typedarray.ArrayBufferView): Unit = js.native
     def appendFileSync(path: Str, data: Str): Unit = js.native
     def readdirSync(path: Str): js.Array[Str] = js.native
     def existsSync(path: Str): Bool = js.native

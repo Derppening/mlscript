@@ -30,7 +30,7 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
 
   /** Executes the compiled module from the bytes of [[BinaryEncoder]] rather than from Binaryen's
     * assembly of the printed text. Only the block's own module is affected: the runtime and the file
-    * modules it imports load from their `.wat` files.
+    * modules it imports load from their `.wasm` files.
     */
   val wbin = NullaryCommand("wbin")
 
@@ -203,7 +203,7 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
           false
 
       if !wasmSessionInitialized then
-        val runtimeUrl = JSBuilder.makeStringLiteral(new java.io.File(runtime.watPath.toString).toURI.toASCIIString)
+        val runtimeUrl = JSBuilder.makeStringLiteral(new java.io.File(runtime.wasmPath.toString).toURI.toASCIIString)
         val entry = JSBuilder.makeStringLiteral(runtime.compiled.module.entryName)
         if !executeSetup(s"const $wasmWorksheetNme = await $wasmSuppNme.worksheet($runtimeUrl, $entry, ${WasmCompiler.nativeBridge});") then return
         wasmSessionInitialized = true

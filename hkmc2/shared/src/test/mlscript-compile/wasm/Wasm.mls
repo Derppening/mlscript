@@ -19,7 +19,7 @@ fun dumpWasmInstImpExp(wasmInst: dyn) =
   console.log of "Imports: %s", wasmInst.imports
   console.log of "Exports: %s", wasmInst.exports
 
-// Binaryen helpers share validation and disposal with the file loader.
+// Binaryen helpers share validation and disposal with the text worksheet path of `RuntimeWasm`.
 fun binaryenFmtWat(wat, foldExprs): Str =
   RuntimeWasm.formatWat(wat, foldExprs)
 

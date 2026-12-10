@@ -28,12 +28,17 @@ fun Main() = N.answer()
 ```
 
 `MLsCompiler.compileModule` compiles the requested source and its source dependency
-graph. It writes a `.wat` and `.mjs` beside each source, and returns whether it
-emitted the requested module's code; a diagnostic loader for a failed build does
+graph. It writes a `.wasm` binary and an `.mjs` loader beside each source, and
+returns whether it emitted the requested module's code; a diagnostic loader for a failed build does
 not count. As with JavaScript
 compilation, a definition named after the file is its default export. A root
 without such a definition is an entry-only module; importing it as MLscript source
 reports a missing-default diagnostic.
+
+A source whose top-level configuration sets `#config(wasmEmitWat: true)` also gets
+its WAT text written as a `.wat` beside the binary, for inspection; nothing loads it.
+The option has no effect on JavaScript modules. The runtime module writes
+`RuntimeWasm.wat` only if the runtime source's own configuration sets it.
 
 From Node:
 
@@ -42,10 +47,12 @@ import main from "./Main.mjs";
 console.log(main()); // 42
 ```
 
-Run `npm install` at the repository root to install the pinned Binaryen build.
-The loaders use its `parseText` API, `node:fs/promises`, and an engine
-with WASM GC and exception-tag support. Tests execute them using Node 22.11.0.
-Browser loading and direct `.wasm` emission are not provided by this loader.
+The loaders read the `.wasm` files with `node:fs/promises` and instantiate them
+with the `WebAssembly` API of an engine with WASM GC and exception-tag support.
+Tests execute them using Node 22.11.0. Browser loading is not provided by this loader.
+Run `npm install` at the repository root to install the pinned Binaryen build:
+the host library imports it for worksheets, which run from WAT text, although
+loading a compiled module never calls it.
 
 To run the checked-in examples and regression tests, use the persistent SBT shell:
 
@@ -63,8 +70,9 @@ wdtest ModuleErrors
 hkmc2AllTests/test
 ```
 
-The `wasm/Box.mls` compilation fixture includes its generated WAT and loader as
-a reviewable output example. Other generated modules are ignored.
+The `wasm/Box.mls` compilation fixture sets `wasmEmitWat`, and its generated WAT
+and loader are tracked as a reviewable output example. Binaries and other generated
+modules are ignored.
 
 Separate-compilation examples live in `mlscript-compile/wasm/modules/` and run
 through the normal `cwtest` compilation tests. `Modules.mls` exercises their loaders
@@ -131,7 +139,7 @@ definitions that foreign inlined bodies can still reference.
 `FileInterface` is an immutable backend snapshot. Symbols are origin identities
 within a compiler session; source type indices are only edges within that
 snapshot. Importing registers a catalog; only bindings demanded by code generation
-receive WAT names and declarations. Each demanded binding brings in its transitive
+receive Wasm names and declarations. Each demanded binding brings in its transitive
 type dependencies, including parents, fields, arrays, function signatures, and RTTI. The
 interface also carries initialization functions, singleton globals, namespaces,
 and typed virtual tables. Recursive groups retain their original member order,
@@ -170,7 +178,7 @@ correct cross-file inlining over minimal export sets. The raw `wasmExports` obje
 is an internal compiler ABI, not a stable source-level API. No persistent interface
 format or compatibility guarantee between compiler versions is implied.
 
-The shared WASM runtime is generated as `RuntimeWasm.wat` beside the configured
+The shared WASM runtime is generated as `RuntimeWasm.wasm` beside the configured
 runtime source. It owns intrinsic implementations, canonical Unit storage/RTTI,
 and the exception tag. Its main block defines the Unit object, which its entry
 function initializes like a file's entry function initializes that file's
@@ -179,9 +187,9 @@ library `RuntimeWasm.mjs` in that directory is compiled from `RuntimeWasm.mls` b
 the main compilation tests. Git ignores this generated file; `hkmc2WasmTests/test`
 runs the main compilation suite before executing WASM diff tests so a fresh
 checkout generates it automatically. Distributions must include it alongside the
-runtime sources. Its MLscript source handles Binaryen validation
-and disposal, runtime initialization, dependency loading, export wrappers, and
-worksheet sessions. Each file and worksheet instance receives its own literal
+runtime sources. Its MLscript source handles runtime initialization, dependency
+loading, export wrappers, and worksheet sessions, including Binaryen validation and
+disposal for worksheet blocks run from WAT text. Each file and worksheet instance receives its own literal
 memory and decoder closure. A later module cannot overwrite strings used by an
 earlier module.
 
@@ -194,14 +202,14 @@ and boxed raw calls that preserve JavaScript `undefined` results and exception
 payloads across MLscript's foreign-call boundary. All loading and wrapping logic
 lives in MLscript.
 
-Loaders resolve sibling WAT and dependencies relative to `import.meta.url`, with
+Loaders resolve sibling `.wasm` files and dependencies relative to `import.meta.url`, with
 URL escaping separate from JavaScript string escaping. Dependencies are awaited
 sequentially in source order: static sibling imports with top-level await would
 allow observable initialization to run concurrently. ES-module caching provides
 once-only file initialization, including diamonds. The host library caches the
-runtime initialization promise by canonical WAT URL, including rejection, so
+runtime initialization promise by canonical `.wasm` URL, including rejection, so
 concurrent files and worksheets share the same Unit and exception tag. Move the
-runtime sources' compiled JavaScript support, WAT, module outputs,
+runtime sources' compiled JavaScript support, `RuntimeWasm.wasm`, module outputs,
 and dependency tree together while retaining their relative locations, and keep
 the pinned Binaryen package resolvable from the runtime loader.
 
@@ -241,9 +249,9 @@ Failed compilation replaces the failed module's `.mjs` with a diagnostic loader 
 throws `Cannot run <source>.mls because its compilation failed.` on import. It
 exports the usual default and `wasmExports` bindings so static imports reach that
 error, and it does not load the runtime or dependencies. The compilation result
-remains `false`, and no WAT is emitted for the failed module. A successful rebuild
-replaces the diagnostic loader. Failed compilation retains existing `.wat` files,
-including `RuntimeWasm.wat` when runtime compilation fails. The reserved
+remains `false`, and no `.wasm` or `.wat` is emitted for the failed module. A successful
+rebuild replaces the diagnostic loader. Failed compilation retains existing `.wasm` and
+`.wat` files, including `RuntimeWasm.wasm` when runtime compilation fails. The reserved
 `RuntimeWasm.mjs` host library never receives a diagnostic loader, even when a
 source module collides with its path.
 
@@ -253,10 +261,10 @@ mix build generations. Callers should check the result of `compileModule`, or th
 `compiled` field returned by `Compiler.compile`, before automatically loading output.
 A cached source or runtime error can make this result `false` without reporting
 diagnostics again; that request also replaces any existing module loader with the
-diagnostic loader. Retained WAT may be stale: WASM validation does not establish
-that it matches the current sources.
+diagnostic loader. Retained `.wasm` and `.wat` files may be stale: WASM validation
+does not establish that they match the current sources.
 
-When a loader cannot find its WAT file, it reports the missing compiled output
+When a loader cannot find its `.wasm` file, it reports the missing compiled output
 and asks the user to rebuild before running. The error retains the filesystem
 exception as its `cause`; other filesystem errors pass through unchanged.
 

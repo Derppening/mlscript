@@ -61,14 +61,27 @@ class CompilerTest extends AnyFunSuite:
     fs.write(a, "#lang(0.3.x)\n#config(target: Wasm)\nfun A() = 41")
     fs.write(b, "#lang(0.3.x)\n#config(target: Wasm)\nimport \"./A.mls\"\nfun B() = A()")
     compiler.compileModule(b)
-    val before = fs.read(Path("/B.wat"))
+    val before = fs.readBytes(Path("/B.wasm"))
     compiler.compileModule(a)
     assert(fs.readCount(a) == 1 && fs.readCount(b) == 1)
-    assert(fs.exists(Path("/std/RuntimeWasm.wat")))
+    assert(fs.exists(Path("/std/RuntimeWasm.wasm")))
     fs.write(a, "#lang(0.3.x)\n#config(target: Wasm)\nfun A() = 42")
     compiler.compileModule(b)
     assert(fs.readCount(a) == 2 && fs.readCount(b) == 2)
-    assert(fs.read(Path("/B.wat")) != before, "Inlined dependency changes must regenerate the importer")
+    assert(fs.readBytes(Path("/B.wasm")) != before, "Inlined dependency changes must regenerate the importer")
+  
+  test("WASM modules are binaries that JavaScript can read, with WAT only on request"):
+    val (fs, compiler) = createCompiler()
+    fs.write("/Plain.mls", "#lang(0.3.x)\n#config(target: Wasm)\nfun Plain() = 42")
+    fs.write("/Text.mls", "#lang(0.3.x)\n#config(target: Wasm, wasmEmitWat: true)\nfun Text() = 42")
+    assert(compiler.compile("/Plain.mls").compiled && compiler.compile("/Text.mls").compiled)
+    val bytes = fs.readBytes("/Plain.wasm")
+    assert(js.DynamicImplicits.truthValue(global.WebAssembly.validate(bytes)), "The binary must be a valid module")
+    bytes(0) = 1
+    assert(fs.readBytes("/Plain.wasm")(0) == 0, "Mutating the bytes read must not change the stored file")
+    assert(fs.read("/Text.wat").startsWith("(module"))
+    assert(!fs.exists(Path("/Plain.wat")) && !fs.exists(Path("/std/RuntimeWasm.wat")),
+      "Only modules whose source sets wasmEmitWat must produce WAT")
   
   test("compiler can compile a simple program"):
     val (fs, compiler) = createCompiler()
@@ -487,7 +500,7 @@ class CompilerTest extends AnyFunSuite:
     val second = compiler.compile("/Broken.mls")
     assert(!second.compiled && second.diagnostics.isEmpty, js.JSON.stringify(second))
     assert(fs.read(Path("/Broken.mjs")) == failureLoader, "A cached failure must replace an existing loader")
-    assert(!fs.exists(Path("/Broken.wat")), "A WASM module with errors must not produce WAT")
+    assert(!fs.exists(Path("/Broken.wasm")), "A WASM module with errors must not produce a binary")
 
   test("WASM runtime errors replace existing loaders on fresh and cached requests"):
     // Diff tests cannot replace the shared runtime source between requests or observe cached failure results
@@ -496,7 +509,7 @@ class CompilerTest extends AnyFunSuite:
     // Map.clear has a unit result in the shared prelude. Rebuilding the runtime must preserve that result type.
     val runtime = fs.read(paths.runtimeSourceFile) + "\nfun clearEntries(entries: Map[Int, Int]): () = entries.clear()\n"
     val brokenRuntime = runtime + "\nfun brokenRuntime() = missing\n"
-    val watOutputs = Vector(Path("/std/RuntimeWasm.wat"), Path("/Main.wat"))
+    val wasmOutputs = Vector(Path("/std/RuntimeWasm.wasm"), Path("/Main.wasm"))
     fs.write("/Main.mls", "#lang(0.3.x)\n#config(target: Wasm)\nfun Main() = ()")
     fs.write(paths.runtimeSourceFile, brokenRuntime)
 
@@ -507,8 +520,8 @@ class CompilerTest extends AnyFunSuite:
       assert(!cached.compiled && cached.diagnostics.isEmpty, js.JSON.stringify(cached))
 
     checkFailure()
-    assert(watOutputs.forall(path => !fs.exists(path)),
-      "An erroneous runtime must block runtime and module WAT emission")
+    assert(wasmOutputs.forall(path => !fs.exists(path)),
+      "An erroneous runtime must block runtime and module binary emission")
     val failureLoader = fs.read(Path("/Main.mjs"))
     assert(!fs.exists(Path("/std/RuntimeWasm.mjs")), "A runtime error must not create the host library")
 
@@ -517,13 +530,13 @@ class CompilerTest extends AnyFunSuite:
     val repaired = compiler.compile("/Main.mls")
     assert(repaired.compiled && repaired.diagnostics.isEmpty, js.JSON.stringify(repaired))
     assert(fs.read(Path("/Main.mjs")) != failureLoader, "A successful compilation must replace the diagnostic loader")
-    val existingWat = watOutputs.map(path => path -> fs.read(path))
+    val existingWasm = wasmOutputs.map(path => path -> fs.readBytes(path))
 
     fs.write(paths.runtimeSourceFile, brokenRuntime)
     checkFailure()
     assert(fs.read(Path("/Main.mjs")) == failureLoader, "A failed rebuild must replace the previous successful loader")
-    existingWat.foreach: (path, content) =>
-      assert(fs.read(path) == content, s"A failed compilation must preserve existing WAT at $path")
+    existingWasm.foreach: (path, content) =>
+      assert(fs.readBytes(path) == content, s"A failed compilation must preserve the existing binary at $path")
 
   test("WASM failure loaders preserve the reserved host runtime path"):
     // A real filesystem diff test cannot replace the host library source without affecting other tests.

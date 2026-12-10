@@ -3,10 +3,16 @@ package io
 
 import hkmc2.utils.*, shorthands.*
 
+import scala.collection.immutable.ArraySeq
+
 private[io] class JavaFileSystem extends FileSystem:
   def read(path: Path): String = os.read(unwrap(path))
 
   def write(path: Path, content: String): Unit = os.write.over(unwrap(path), content)
+
+  def readBytes(path: Path): ArraySeq[Byte] = ArraySeq.unsafeWrapArray(os.read.bytes(unwrap(path)))
+
+  def writeBytes(path: Path, content: ArraySeq[Byte]): Unit = os.write.over(unwrap(path), content.toArray)
 
   def append(path: Path, content: String): Unit = os.write.append(unwrap(path), content)
 

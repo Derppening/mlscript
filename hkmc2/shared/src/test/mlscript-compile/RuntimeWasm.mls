@@ -40,7 +40,7 @@ module RuntimeWasm with ...
 
 // File modules and worksheets must share one Unit object and exception tag. Cache
 // the initialization promise before awaiting it, including failures, so concurrent
-// importers cannot instantiate a second runtime for the same canonical WAT URL.
+// importers cannot instantiate a second runtime for the same canonical WASM URL.
 class RuntimeLoad(val entry: Str, val exports: Promise[dyn])
 private val runtimes = new Map[Str, RuntimeLoad]()
 
@@ -86,11 +86,11 @@ fun instanceImports(imports: dyn, pages: Int): dyn =
 
 @async
 fun instantiate(url: Str, imports: dyn, pages: Int): dyn =
-  let wat = handlers.await(fs.readFile(new URL(url), "utf8").catch of (error: dyn) =>
+  let binary = handlers.await(fs.readFile(new URL(url)).catch of (error: dyn) =>
     if error.code === "ENOENT" then
-      throw Error("Cannot load WASM module " + url + ": compiled WAT output is missing. Rebuild before running.", {cause: error})
+      throw Error("Cannot load WASM module " + url + ": compiled WASM output is missing. Rebuild before running.", {cause: error})
     else throw error)
-  compileWat(wat, instanceImports(imports, pages), url)
+  instantiateBinary(binary, instanceImports(imports, pages))
 
 // The native bridge boxes call results to preserve JavaScript undefined. Ordinary
 // foreign calls in MLscript convert undefined to Unit, including exception payloads.
@@ -165,7 +165,7 @@ fun facade(exports: dyn, tag: dyn, descriptor: dyn, native: dyn): dyn =
 fun loadModule(base: Str, metadata: dyn, native: dyn): dyn =
   let system = handlers.await(loadRuntime(relativeUrl(metadata.runtime.path, base), metadata.runtime.entry, native))
   let imports = handlers.await(loadImports(base, metadata.dependencies, {system: system}, native))
-  let instance = handlers.await(instantiate(relativeUrl(metadata.wat, base), imports, metadata.pages))
+  let instance = handlers.await(instantiate(relativeUrl(metadata.wasm, base), imports, metadata.pages))
   let exports = instance.exports
   invoke(native, system.mlx_exn, exports.(metadata.entry), [])
   // Keep an absent export in a field: returning the undefined literal directly

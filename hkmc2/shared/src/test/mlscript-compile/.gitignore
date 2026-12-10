@@ -6,5 +6,6 @@
 !/NoFreeze.mjs
 
 *.wat
+*.wasm
 !/wasm/Box.mjs
 !/wasm/Box.wat

@@ -182,6 +182,7 @@ abstract class MLsDiffMaker extends DiffMaker:
       commentGeneratedCode = debug.isSet,
       noFreeze = noFreeze.isSet,
       noModuleCheck = noModuleCheck.isSet,
+      wasmEmitWat = false,
       aggressive = aggressive.isSet && noAggressive.isUnset,
       debug = Config.Debug.default,
       optimizer = Optimizer(

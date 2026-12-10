@@ -3,6 +3,7 @@ package hkmc2
 import java.util.concurrent.{ConcurrentLinkedQueue, CountDownLatch, Executors, ThreadFactory, TimeUnit, TimeoutException}
 import java.util.concurrent.atomic.AtomicInteger
 import collection.concurrent.TrieMap
+import collection.immutable.ArraySeq
 import scala.concurrent.{Await, ExecutionContext, ExecutionContextExecutorService, Future}
 import scala.concurrent.duration.*
 import scala.jdk.CollectionConverters.*
@@ -149,6 +150,8 @@ class CompilerCacheTest extends AnyFunSuite with BeforeAndAfterAll:
         underlyingFs.read(path)
 
       def write(path: io.Path, content: String): Unit = underlyingFs.write(path, content)
+      def readBytes(path: io.Path): ArraySeq[Byte] = underlyingFs.readBytes(path)
+      def writeBytes(path: io.Path, content: ArraySeq[Byte]): Unit = underlyingFs.writeBytes(path, content)
       def append(path: io.Path, content: String): Unit = underlyingFs.append(path, content)
       def exists(path: io.Path): Boolean = underlyingFs.exists(path)
       def getLastChangedTimestamp(path: io.Path): Long =
@@ -202,7 +205,7 @@ class CompilerCacheTest extends AnyFunSuite with BeforeAndAfterAll:
         os.copy(source, tempDir/source.last)
       val left: io.Path = tempDir/"Left.mls"
       val right: io.Path = tempDir/"Right.mls"
-      val counterWat: io.Path = tempDir/"Counter.wat"
+      val counterWasm: io.Path = tempDir/"Counter.wasm"
       val reads = TrieMap.empty[io.Path, AtomicInteger]
       val writes = TrieMap.empty[io.Path, AtomicInteger]
       val bothRootsLocked = new CountDownLatch(2)
@@ -216,6 +219,10 @@ class CompilerCacheTest extends AnyFunSuite with BeforeAndAfterAll:
         def write(path: io.Path, content: String): Unit =
           writes.getOrElseUpdate(path, new AtomicInteger).incrementAndGet()
           io.FileSystem.default.write(path, content)
+        def readBytes(path: io.Path): ArraySeq[Byte] = io.FileSystem.default.readBytes(path)
+        def writeBytes(path: io.Path, content: ArraySeq[Byte]): Unit =
+          writes.getOrElseUpdate(path, new AtomicInteger).incrementAndGet()
+          io.FileSystem.default.writeBytes(path, content)
         def append(path: io.Path, content: String): Unit = io.FileSystem.default.append(path, content)
         def exists(path: io.Path): Boolean = io.FileSystem.default.exists(path)
         def getLastChangedTimestamp(path: io.Path): Long = io.FileSystem.default.getLastChangedTimestamp(path)
@@ -224,15 +231,15 @@ class CompilerCacheTest extends AnyFunSuite with BeforeAndAfterAll:
       val requests = List(left, right).map: root =>
         Future(compiler.compileModule(root))(using executionContext)
       Await.result(Future.sequence(requests), 30.seconds)
-      assert(writes(counterWat).get() == 1, "Concurrent roots should materialize their shared dependency once")
-      val oldCounter = os.read(tempDir/"Counter.wat")
+      assert(writes(counterWasm).get() == 1, "Concurrent roots should materialize their shared dependency once")
+      val oldCounter = os.read.bytes(tempDir/"Counter.wasm")
       val oldLeft = os.read(tempDir/"Left.mjs")
-      os.remove(tempDir/"Counter.wat")
+      os.remove(tempDir/"Counter.wasm")
       os.remove(tempDir/"Left.mjs")
       compiler.compileModule(left)
       assert(reads.filter(_._1.ext == "mls").values.forall(_.get() == 1),
         "Regenerating backend outputs must reuse frontend artifacts")
-      assert(os.read(tempDir/"Counter.wat") == oldCounter)
+      assert(os.read.bytes(tempDir/"Counter.wasm").sameElements(oldCounter))
       assert(os.read(tempDir/"Left.mjs") == oldLeft)
     finally
       executionContext.shutdownNow()
@@ -305,6 +312,6 @@ class CompilerCacheTest extends AnyFunSuite with BeforeAndAfterAll:
         assert(reportsErrors("Dynamic"), "A backend failure must be reported on every request")
       assert(!compiler.compileModule(tempDir/"Broken.mls"), "Reusing an artifact with errors must not compile it")
       for name <- List("Broken", "Importer", "Dynamic") do
-        assert(os.exists(tempDir/s"$name.mjs") && !os.exists(tempDir/s"$name.wat"),
-          s"The failed WASM unit $name must have a diagnostic loader and no WAT")
+        assert(os.exists(tempDir/s"$name.mjs") && !os.exists(tempDir/s"$name.wasm"),
+          s"The failed WASM unit $name must have a diagnostic loader and no binary")
     finally os.remove.all(tempDir)

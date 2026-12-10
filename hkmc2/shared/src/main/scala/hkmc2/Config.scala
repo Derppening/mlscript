@@ -37,6 +37,8 @@ case class Config(
   commentGeneratedCode: Bool,
   noFreeze: Bool,
   noModuleCheck: Bool,
+  // A Wasm file module also writes its WAT text beside its `.wasm` binary, for inspection; JavaScript modules ignore it.
+  wasmEmitWat: Bool,
   aggressive: Bool,
   debug: Debug,
   optimizer: Optimizer,
@@ -93,6 +95,7 @@ object Config:
     commentGeneratedCode = false,
     noFreeze = false,
     noModuleCheck = false,
+    wasmEmitWat = false,
     aggressive = false,
     debug = Debug.default,
     optimizer = Optimizer.FastOpt,
@@ -828,6 +831,8 @@ object ConfigParser:
       parsedField(value)(parseBool)(v => _.copy(noFreeze = v))
     case "noModuleCheck" =>
       parsedField(value)(parseBool)(v => _.copy(noModuleCheck = v))
+    case "wasmEmitWat" =>
+      parsedField(value)(parseBool)(v => _.copy(wasmEmitWat = v))
     case "aggressive" =>
       parsedField(value)(parseBool)(v => _.copy(aggressive = v))
     case "rewriteWhileLoops" =>

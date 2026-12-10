@@ -7,10 +7,11 @@ import hkmc2.Message.MessageContext
 import semantics.*, Elaborator.State
 import CompilerCache.Artifact
 import js.JSBuilder.makeStringLiteral
+import binary.BinaryEncoder
 import text.WatPrinter
 import scala.collection.mutable
 
-final case class WasmRuntime(path: io.Path, watPath: io.Path, compiled: CompiledWasmFile)
+final case class WasmRuntime(path: io.Path, wasmPath: io.Path, compiled: CompiledWasmFile)
 final case class WasmGraph(runtime: WasmRuntime, files: Vector[(Artifact, io.Path, CompiledWasmFile)])
 
 object WasmCompiler:
@@ -43,6 +44,13 @@ final class WasmCompiler(using cctx: CompilerCtx, tl: TraceLogger):
 
   private def output(source: io.Path, extension: Str): io.Path = source.up / (source.baseName + extension)
 
+  /** The output files of `module`, whose binary is written at `wasm`. Under `emitWat` (the `wasmEmitWat` option of
+    * the module's source), its WAT text is also written beside the binary, with the `.wat` extension. */
+  private def moduleOutputs(wasm: io.Path, module: WasmModule, emitWat: Bool): Ls[(io.Path, io.FileContent)] =
+    val binary = wasm -> BinaryEncoder.encode(module)
+    if emitWat then binary :: (output(wasm, ".wat") -> WatPrinter.module(module).mkString(100)) :: Nil
+    else binary :: Nil
+
   private def emitFailureLoader(file: io.Path, artifact: Artifact): Unit =
     val out = output(file, ".mjs")
     // The host runtime comes from RuntimeWasm.mls and must never become a failed Wasm source's loader.
@@ -72,27 +80,34 @@ export default undefined;
     * The runtime exports one unit singleton under the prelude object's symbol. All linked files
     * share that prelude and import the same global. Memoizing the module on the runtime artifact lets
     * concurrent importers reuse its interface and invalidates it when the runtime or its dependencies change.
+    *
+    * The module is written as `RuntimeWasm.wasm` beside the runtime source. Its `RuntimeWasm.wat` is written too only
+    * if the runtime source's own configuration sets `wasmEmitWat`; the option of the file that requests the runtime
+    * does not apply to it.
     */
   def runtime()(using Raise): Opt[WasmRuntime] =
     val source = cctx.paths.runtimeSourceFile
     val prelude = cctx.getPrelude(cctx.paths.preludeFile).ctx
     val artifact = cctx.getElaboratedBlock(source, prelude)
     if artifact.hasErrors then return N
-    val wat = source.up / "RuntimeWasm.wat"
+    val wasm = source.up / "RuntimeWasm.wasm"
     artifact.compiledWasm:
       WasmCompiler.unlessFailed(summon[Raise]): raise =>
         WasmBuilder.runtimeModule(using artifact.ctx, tl, artifact.state, raise)
     .map: compiled =>
-      artifact.materialize((wat -> WatPrinter.module(compiled.module.contents).mkString(100)) :: Nil)
-      WasmRuntime(runtimeLoaderPath, wat, compiled)
+      artifact.materialize(moduleOutputs(wasm, compiled.module.contents, artifact.config.wasmEmitWat))
+      WasmRuntime(runtimeLoaderPath, wasm, compiled)
 
   /** Compiles the Wasm modules of `artifact` and of the artifacts it imports, transitively, and writes their outputs.
-    * Each module reports its diagnostics to `report` applied to its source path.
+    * Each module is written beside its source as a `.wasm` binary and the `.mjs` loader that instantiates it, plus its
+    * `.wat` text if its source sets `wasmEmitWat`. Each module reports its diagnostics to `report` applied to its
+    * source path.
     *
     * The result is `None` if the module of `artifact` could not be compiled. A module is not compiled if its artifact
     * has errors, which the request that built the artifact reported, if compiling it reports an error, or if the
     * module of one of its imports could not be compiled, which it reports at that import.
-    * Failed modules replace their loaders with diagnostic loaders that throw on import, retaining any existing WAT.
+    * Failed modules replace their loaders with diagnostic loaders that throw on import, retaining any existing `.wasm`
+    * and `.wat` outputs.
     */
   def compile(file: io.Path, artifact: Artifact, report: io.Path => Raise): Opt[WasmGraph] =
     val runtimeResult = runtime()(using report(cctx.paths.runtimeSourceFile))
@@ -126,12 +141,12 @@ export default undefined;
             WasmBuilder.fresh(FileCompilation(bindings, sourceSymbols)).fileModule(
               art.ir.copy(imports = art.ir.imports.filterNot(_._1 == State.runtimeSymbol)), art.compilationUnit.defaultExport, path.up)
         .map: compiled =>
-          val watPath = output(path, ".wat")
+          val wasmPath = output(path, ".wasm")
           val dependencyPaths = imported.iterator.map { case (source, _) =>
             makeStringLiteral(specifier(output(source, ".mjs"), path.up))
           }.mkString("[", ", ", "]")
-          val metadata = s"""{ runtime: { path: ${makeStringLiteral(specifier(support.watPath, path.up))}, entry: ${makeStringLiteral(support.compiled.module.entryName)} },
-  wat: ${makeStringLiteral(specifier(watPath, path.up))}, entry: ${makeStringLiteral(compiled.module.entryName)}, pages: ${compiled.module.systemMemMinPages},
+          val metadata = s"""{ runtime: { path: ${makeStringLiteral(specifier(support.wasmPath, path.up))}, entry: ${makeStringLiteral(support.compiled.module.entryName)} },
+  wasm: ${makeStringLiteral(specifier(wasmPath, path.up))}, entry: ${makeStringLiteral(compiled.module.entryName)}, pages: ${compiled.module.systemMemMinPages},
   dependencies: $dependencyPaths, export: ${facade(compiled.interface)} }"""
           // RuntimeWasm owns loading, initialization, and host wrappers. Only ESM syntax
           // and the ABI data extracted from this compilation unit are emitted here.
@@ -140,7 +155,7 @@ const loaded = await RuntimeWasm.loadModule(import.meta.url, $metadata, ${WasmCo
 export const wasmExports = loaded.wasmExports;
 export default loaded.defaultExport;
 """
-          art.materialize(Ls(watPath -> WatPrinter.module(compiled.module.contents).mkString(100), out -> loader))
+          art.materialize(moduleOutputs(wasmPath, compiled.module.contents, art.config.wasmEmitWat) :+ (out -> loader))
           compiled
       end build
 

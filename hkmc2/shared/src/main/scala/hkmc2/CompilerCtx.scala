@@ -1,6 +1,7 @@
 package hkmc2
 
 import collection.mutable.{Map as MutMap, Set as MutSet}
+import collection.immutable.ArraySeq
 
 import hkmc2.utils.*, shorthands.*
 import hkmc2.io
@@ -389,9 +390,12 @@ object CompilerCache:
     // artifact, so importers do not need the generated JS.
     // Request dependencies before entering this artifact's lock.
     private var cachedWasm: Opt[codegen.wasm.CompiledWasmFile] = N
-    def materialize(outputs: Ls[(io.Path, Str)])(using cctx: CompilerCtx): Unit = synchronized:
-      outputs.foreach: (path, content) =>
-        if !cctx.fs.exists(path) || cctx.fs.read(path) =/= content then cctx.fs.write(path, content)
+    def materialize(outputs: Ls[(io.Path, io.FileContent)])(using cctx: CompilerCtx): Unit = synchronized:
+      outputs.foreach:
+        case (path, text: Str) =>
+          if !cctx.fs.exists(path) || cctx.fs.read(path) =/= text then cctx.fs.write(path, text)
+        case (path, bytes: ArraySeq[Byte]) =>
+          if !cctx.fs.exists(path) || cctx.fs.readBytes(path) =/= bytes then cctx.fs.writeBytes(path, bytes)
 
     /** The Wasm module of this artifact, built by `build` on the first request that builds it. A
       * failed build returns `None`, which is not memoized, so that the next request reports its

@@ -3,6 +3,12 @@ package io
 
 import hkmc2.utils.*, shorthands.*
 
+import scala.collection.immutable.ArraySeq
+
+/** The content of an output file: text, written with [[FileSystem.write]], or raw bytes, written with
+  * [[FileSystem.writeBytes]]. */
+type FileContent = Str | ArraySeq[Byte]
+
 /**
  * Abstract file system operations.
  * 
@@ -17,6 +23,12 @@ trait FileSystem:
   
   /** Write string to file, overwriting if exists. */
   def write(path: Path, content: String): Unit
+  
+  /** Read entire file as raw bytes. A file written as a string reads as its UTF-8 encoding. */
+  def readBytes(path: Path): ArraySeq[Byte]
+  
+  /** Write raw bytes to file, overwriting if exists. Reading the file as a string decodes the bytes as UTF-8. */
+  def writeBytes(path: Path, content: ArraySeq[Byte]): Unit
   
   /** Append string to file, creating it if missing. */
   def append(path: Path, content: String): Unit
