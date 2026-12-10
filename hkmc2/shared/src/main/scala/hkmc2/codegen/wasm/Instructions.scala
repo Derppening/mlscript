@@ -452,7 +452,9 @@ object Instructions:
       resultType = S(I32Type),
     )
 
-    /** Creates a `ref.func` instruction. */
+    /** Creates a `ref.func` instruction. Code that references a function uses [[Ctx.refFunc]], which also declares the
+      * function as validation requires.
+      */
     def func(idx: FuncIdx, ty: RefType): FoldedInstr = FoldedInstr(
       op = Op.RefFunc,
       instrargs = Seq(Imm.Idx(idx)),

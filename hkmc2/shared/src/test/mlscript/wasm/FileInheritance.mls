@@ -55,6 +55,7 @@ Operations.dispatchBase(child)
 //│       (call_ref $dispatchBase
 //│         (global.get $child)
 //│         (ref.func $dispatchBase))))
+//│   (elem $dispatchBase declare func $dispatchBase)
 //│   (elem $entry declare func $entry))
 //│ Wasm result:
 //│ = 18

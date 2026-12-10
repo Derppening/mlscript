@@ -902,11 +902,40 @@ class Ctx(using Elaborator.Ctx, State):
     val id = funcInfo.id
     funcs = funcs + (id -> funcInfo)
     namedFuncs(funcInfo.sym) = funcInfo
-    val idx = FuncIdx(funcInfo.id)
-    val refType = RefType(funcInfo.typeUse.typeIdx, nullable = false)
+    declareFunc(id, funcInfo.typeUse, funcInfo.sym, funcInfo.wrapId)
+    FuncIdx(id)
+
+  /** Declares the function `id` with a declarative element segment, replacing any earlier declaration of it.
+    *
+    * Validation accepts a `ref.func` in a function body only if its target function is declared by an element segment,
+    * an export or a global initializer.
+    */
+  private def declareFunc(
+      id: SymIdx,
+      typeUse: TypeUse,
+      sym: ExternSymbol,
+      wrapId: Opt[Str] -> Opt[Str],
+  )(using Ctx, Raise): Unit =
+    val refType = RefType(typeUse.typeIdx, nullable = false)
     elemSegments = elemSegments +
-      (id -> ElemSegment.Declare(refType -> Seq(ref.func(idx, refType)), funcInfo.sym, funcInfo.wrapId))
-    idx
+      (id -> ElemSegment.Declare(refType -> Seq(ref.func(FuncIdx(id), refType)), sym, wrapId))
+
+  /** Returns a `ref.func` instruction referring to the function `funcref`, which may be a definition or an import, or
+    * `N` if there is no such function. The function is declared as validation requires (see [[declareFunc]]).
+    */
+  def refFunc(funcref: FuncIdx | WasmSymbol)(using Ctx, Raise): Opt[Expr] =
+    getFuncEntry(funcref).map: entry =>
+      val (id, typeUse) = entry match
+        // * `addFunc` declares every defined function.
+        case funcInfo: FuncInfo => funcInfo.id -> funcInfo.typeUse
+        case funcImport: Import[ExternType.Func] =>
+          val extern = funcImport.externType
+          // * An import is declared on its first reference, so that unreferenced imports add no declaration. The
+          // * declaration is also added for references in global initializers, which do not need one, so that every
+          // * reference takes the same path.
+          if !elemSegments.contains(extern.id) then declareFunc(extern.id, extern.typeUse, extern.sym, extern.wrapId)
+          extern.id -> extern.typeUse
+      ref.func(FuncIdx(id), RefType(typeUse.typeIdx, nullable = false))
 
   /** Returns the [[FuncIdx]] of the given `funcref`.
     */

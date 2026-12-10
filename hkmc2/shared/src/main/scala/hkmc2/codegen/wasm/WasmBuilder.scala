@@ -1227,9 +1227,8 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
     ) ++ vtSlots.map: method =>
       // Abstract classes retain the slot and its calling convention without an implementation.
       // Erasure rejects constructing them; each concrete subclass must fill every such slot.
-      ctx.getFunc(method.sym) match
-        case S(func) => ref.func(func, RefType(ctx.getFuncTypeUse_!(method.sym).typeIdx, nullable = false))
-        case N => ref.`null`(virtualMethodFuncType(method.owner, method.paramTypes, method.resultType))
+      ctx.refFunc(method.sym).getOrElse:
+        ref.`null`(virtualMethodFuncType(method.owner, method.paramTypes, method.resultType))
     val globalInfo = GlobalInfo(
       globalType = GlobalType(RefType(typeInfoTypeIdx, nullable = false), mutable = false),
       init = struct.`new`(typeInfoTypeIdx, initFields),
@@ -1895,9 +1894,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
       )
     case sel: Select if staticSelection(sel).nonEmpty =>
       val sym = staticSelection(sel).get
-      ctx.getFunc(sym) match
-        case S(idx) => ref.func(idx, RefType(ctx.getFuncTypeUse_!(sym).typeIdx, nullable = false))
-        case N => getVar(sym, sel.toLoc)
+      ctx.refFunc(sym).getOrElse(getVar(sym, sel.toLoc))
     case Value.Lit(UnitLit(true)) => ref.`null`(HeapType.Any)
     case Value.Lit(UnitLit(false)) =>
       // Without a destination representation, use the Unit singleton for an unspecified value.
@@ -1923,9 +1920,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
       singleton match
         case S(info) => singletonGlobalGet(info)
         case N =>
-          ctx.getFunc(ExternSymbol.forReference(bms, disamb)) match
-            case S(funcIdx) => ref.func(funcIdx, RefType(ctx.getFuncTypeUse_!(funcIdx).typeIdx, nullable = false))
-            case N => getVar(bms, r.toLoc)
+          ctx.refFunc(ExternSymbol.forReference(bms, disamb)).getOrElse(getVar(bms, r.toLoc))
     case Value.This(_: TopLevelSymbol) =>
       errExpr:
         Ls(msg"The global object is not supported in Wasm." -> r.toLoc)
