@@ -40,7 +40,6 @@ Do not treat rewritten files as automatic failures. Treat them as candidate snap
 - `:pe`, `:e`, `:re`, `:ge`, `:w`: expect parse/type/runtime/codegen/warning diagnostics.
 - `:fixme` or `:todo`: tolerate temporary failures under current policy.
 - `:wasm`, `:wat`, `:fwat`, `:swat`: enable lower-level backend outputs.
-- `:wbin`: run a `:wasm` block from the compiler's own binary encoding instead of Binaryen's assembly of its text.
 
 Read [commands-and-policies.md](references/commands-and-policies.md) when you need deeper behavior details or troubleshooting logic.
 

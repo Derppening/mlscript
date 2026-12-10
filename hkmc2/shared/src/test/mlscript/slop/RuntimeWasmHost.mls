@@ -4,12 +4,13 @@
 
 import "../../mlscript-compile/RuntimeWasm.mls"
 import "../../mlscript-compile/Runtime.mls"
+import "../../mlscript-compile/wasm/Wasm.mls"
 import "../../mlscript-compile/wasm/modules/NoDefault.mjs"
 
 // These are the raw host operations passed by generated ES-module stubs. The
 // boxed native call deliberately avoids MLscript's foreign undefined-to-Unit conversion.
 let native = globalThis.eval("({ apply: (fn, receiver, args) => ({ value: Reflect.apply(fn, receiver, args) }) })")
-let instance = RuntimeWasm.compileWat("""
+let instance = Wasm.compileWat("""
   (module
     (tag $error (export "error") (param externref))
     (func (export "empty"))

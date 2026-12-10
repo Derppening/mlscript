@@ -1,5 +1,6 @@
 #lang(0.3.x)
 
+import "binaryen"
 import "../RuntimeWasm.mls"
 
 import "../Predef.mls"
@@ -19,46 +20,33 @@ fun dumpWasmInstImpExp(wasmInst: dyn) =
   console.log of "Imports: %s", wasmInst.imports
   console.log of "Exports: %s", wasmInst.exports
 
-// Binaryen helpers share validation and disposal with the text worksheet path of `RuntimeWasm`.
-fun binaryenFmtWat(wat, foldExprs): Str =
-  RuntimeWasm.formatWat(wat, foldExprs)
+// Binaryen helpers, for printing generated WAT in other formats and for running hand-written WAT.
+fun withWat(wat: Str, description: Str, use: dyn -> dyn): dyn =
+  // Binaryen 132 can emit compact import groups when this feature is enabled.
+  // Node 22 rejects that binary encoding, so keep the standard import entries.
+  let features = binaryen.Features.All - binaryen.Features.CompactImports
+  let mod = binaryen.parseText(wat, features)
+  let result = Runtime.try_catch of
+    () =>
+      // Binaryen may return 1 rather than true from validate().
+      if not mod.validate() do throw Error("Invalid generated WASM module: " + description)
+      use(mod)
+    error =>
+      mod.dispose()
+      throw error
+  mod.dispose()
+  result
 
-fun binaryenCompileToModule(wat, importObject): dyn =
-  RuntimeWasm.compileWat(wat, importObject, "worksheet")
+fun formatWat(wat: Str, folded: Bool): Str =
+  withWat(wat, "worksheet", mod => if folded then mod.emitText() else mod.emitStackIR())
 
-fun unwrapWasmException(err: dyn, tag) =
-  if (
-    err !== null &&
-    err !== unsafe.undefined &&
-    typeof(err.is) === "function" &&
-    typeof(err.getArg) === "function" &&
-    err.is(tag)
-  )
-  then err.getArg(tag, 0)
-  else err
-
-fun binaryenRunFunc(wat, importObject: dyn, func: Function): Any =
-  let wasmInst = binaryenCompileToModule of wat, importObject
-  let exnTag =
-    if wasmInst.exports.mlx_exn === unsafe.undefined
-    then importObject.system.mlx_exn
-    else wasmInst.exports.mlx_exn
-  Runtime.try_catch of
-    () => func(wasmInst.exports)
-    err => throw unwrapWasmException(err, exnTag)
-
-fun binaryenPrintFuncRes(wat, importObject, func) = 
-  let result = binaryenRunFunc of wat, importObject, func
-  Predef.print of Runtime.render of result
+fun compileWat(wat: Str, imports: dyn, description: Str): dyn =
+  let binary = withWat(wat, description, mod => mod.emitBinary())
+  RuntimeWasm.instantiateBinary(binary, imports)
 
 
 fun worksheet(url: Str, entry: Str, native: dyn) = RuntimeWasm.worksheet(url, entry, native)
 
-private fun printResult(result: dyn) =
+fun printWorksheetResult(session: RuntimeWasm.Worksheet, binary: dyn, entry: Str, pages: Int, index: Int) =
+  let result = session.run(binary, entry, pages, index)
   Predef.print(Runtime.render(result))
-
-fun printWorksheetResult(session: RuntimeWasm.Worksheet, wat: Str, entry: Str, pages: Int, index: Int) =
-  printResult(session.run(wat, entry, pages, index))
-
-fun printWorksheetBinaryResult(session: RuntimeWasm.Worksheet, binary: dyn, entry: Str, pages: Int, index: Int) =
-  printResult(session.runBinary(binary, entry, pages, index))

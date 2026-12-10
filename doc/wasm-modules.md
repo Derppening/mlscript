@@ -50,9 +50,9 @@ console.log(main()); // 42
 The loaders read the `.wasm` files with `node:fs/promises` and instantiate them
 with the `WebAssembly` API of an engine with WASM GC and exception-tag support.
 Tests execute them using Node 22.11.0. Browser loading is not provided by this loader.
-Run `npm install` at the repository root to install the pinned Binaryen build:
-the host library imports it for worksheets, which run from WAT text, although
-loading a compiled module never calls it.
+Loading needs no npm packages. The tests also need the pinned Binaryen build, which
+`npm install` at the repository root installs: the `:fwat` and `:swat` diff-test
+outputs and the tests of hand-written WAT use it.
 
 To run the checked-in examples and regression tests, use the persistent SBT shell:
 
@@ -169,8 +169,8 @@ The `FieldLayouts` compilation fixture and
 
 Binaryen 132 also [automatically emits compact import groups when enabled](https://github.com/WebAssembly/binaryen/blob/version_132/CHANGELOG.md#v132).
 Node 22 rejects that binary encoding with `unknown import kind 0x7e`.
-`RuntimeWasm.withWat` disables `CompactImports` so the binary writer retains the
-standard import entries, including for worksheets importing an earlier block.
+`Wasm.withWat` in the `wasm/Wasm.mls` test-support module disables `CompactImports`
+so the binary writer retains the standard import entries.
 
 Files currently export all their defined backend functions and globals, including
 private helpers, and snapshot the complete type table. This deliberately favors
@@ -188,10 +188,9 @@ the main compilation tests. Git ignores this generated file; `hkmc2WasmTests/tes
 runs the main compilation suite before executing WASM diff tests so a fresh
 checkout generates it automatically. Distributions must include it alongside the
 runtime sources. Its MLscript source handles runtime initialization, dependency
-loading, export wrappers, and worksheet sessions, including Binaryen validation and
-disposal for worksheet blocks run from WAT text. Each file and worksheet instance receives its own literal
-memory and decoder closure. A later module cannot overwrite strings used by an
-earlier module.
+loading, export wrappers, and worksheet sessions. Each file and worksheet instance
+receives its own literal memory and decoder closure. A later module cannot overwrite
+strings used by an earlier module.
 
 `RuntimeWasm.mjs` in that directory is reserved for the host library; a WASM source
 module that would overwrite it is rejected.
@@ -210,8 +209,7 @@ once-only file initialization, including diamonds. The host library caches the
 runtime initialization promise by canonical `.wasm` URL, including rejection, so
 concurrent files and worksheets share the same Unit and exception tag. Move the
 runtime sources' compiled JavaScript support, `RuntimeWasm.wasm`, module outputs,
-and dependency tree together while retaining their relative locations, and keep
-the pinned Binaryen package resolvable from the runtime loader.
+and dependency tree together while retaining their relative locations.
 
 ## Caching and failures
 

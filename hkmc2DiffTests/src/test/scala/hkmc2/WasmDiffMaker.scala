@@ -28,12 +28,6 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
   /** Outputs the compiled module as folded text (i.e. S-expression). */
   val fwat = NullaryCommand("fwat")
 
-  /** Executes the compiled module from the bytes of [[BinaryEncoder]] rather than from Binaryen's
-    * assembly of the printed text. Only the block's own module is affected: the runtime and the file
-    * modules it imports load from their `.wasm` files.
-    */
-  val wbin = NullaryCommand("wbin")
-
   private val baseScp: utils.Scope =
     utils.Scope.empty(utils.Scope.Cfg.default)
   private val wasmWorksheetNme = s"${wasmSuppNme}Worksheet"
@@ -136,13 +130,13 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
         output("Wat:")
         output(modWat.mkString(output.ColWidth))
 
-      // A program with errors may have a WAT that is worth inspecting, but anything that involves
-      // using Binaryen requires a valid WAT
+      // A program with errors may have a WAT that is worth inspecting, but formatting it with Binaryen
+      // or running it requires a valid module
       if errored then return
 
       if fwat.isSet then
         output("Formatted Wat (Folded):")
-        doc"JSON.stringify(wasm.binaryenFmtWat($modWatJsLit, true));"
+        doc"JSON.stringify(wasm.formatWat($modWatJsLit, true));"
           .stripBreaks
           .mkString(output.ColWidth)
           .replace('\n', ' ') |> host.execute match
@@ -153,7 +147,7 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
             return
       if swat.isSet then
         output("Formatted Wat (Stack):")
-        doc"JSON.stringify(wasm.binaryenFmtWat($modWatJsLit, false));"
+        doc"JSON.stringify(wasm.formatWat($modWatJsLit, false));"
           .stripBreaks
           .mkString(output.ColWidth)
           .replace('\n', ' ') |> host.execute match
@@ -214,13 +208,9 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
       if !executeSetup(s"await $wasmWorksheetNme.loadFiles($files);") then return
       val blockIndex = worksheetInterfaces.size
       val entry = JSBuilder.makeStringLiteral(mainFnNme)
-      val jsStr =
-        if wbin.isSet then
-          val binary = java.util.Base64.getEncoder.encodeToString(BinaryEncoder.encode(compiled.module.contents).toArray)
-          s"$wasmSuppNme.printWorksheetBinaryResult($wasmWorksheetNme, Buffer.from(\"$binary\", \"base64\"), " +
-            s"$entry, $systemMemMinPages, $blockIndex);"
-        else
-          s"$wasmSuppNme.printWorksheetResult($wasmWorksheetNme, $modWatJsLit, $entry, $systemMemMinPages, $blockIndex);"
+      val binary = java.util.Base64.getEncoder.encodeToString(BinaryEncoder.encode(compiled.module.contents).toArray)
+      val jsStr = s"$wasmSuppNme.printWorksheetResult($wasmWorksheetNme, Buffer.from(\"$binary\", \"base64\"), " +
+        s"$entry, $systemMemMinPages, $blockIndex);"
       output("Wasm result:")
       mkQuery("", jsStr): out =>
         // Omit the last line which is always "undefined" or the unit.

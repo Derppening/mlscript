@@ -3,9 +3,9 @@
 ## Prerequisites
 - Install JDK, `sbt`, and Node.js.
 - **Run `npm install` in the repository root** to install all required npm packages (TypeScript, Binaryen, etc.).
-  This step is **mandatory** for JS and WASM test paths. In particular, the WASM tests
-  (`hkmc2/shared/src/test/mlscript/wasm/`) depend on the `binaryen` npm package for
-  WAT validation, formatting, and compilation to WebAssembly binary. Skipping `npm install`
+  This step is **mandatory** for JS and WASM test paths. In particular, the WASM test-support
+  module `mlscript-compile/wasm/Wasm.mls` imports the `binaryen` npm package, which formats
+  `:fwat`/`:swat` outputs and compiles the tests of hand-written WAT. Skipping `npm install`
   will cause all WASM tests to fail with module-not-found errors at runtime.
 
 ## Core Commands

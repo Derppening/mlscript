@@ -1,7 +1,6 @@
 :.
-:wbin
 
-// Every block in this file runs from the compiler's own binary encoding of its module.
+// Modules whose binary encoding involves linking, string data, branches, types and exceptions.
 
 
 fun add(x, y) = x + y

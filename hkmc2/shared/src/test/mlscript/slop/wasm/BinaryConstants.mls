@@ -1,5 +1,4 @@
 :.
-:wbin
 
 // Signed LEB128 immediates on both sides of each boundary between 7-bit groups, and the extremes.
 // The multiplier of the hash is odd, so any single miscoded constant changes the result.

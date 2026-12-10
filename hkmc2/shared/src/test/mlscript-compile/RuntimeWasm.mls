@@ -3,7 +3,6 @@
 
 open annotations.{ async }
 
-import "binaryen"
 import "node:fs/promises" as fs
 import "./Runtime.mls"
 
@@ -46,32 +45,9 @@ private val runtimes = new Map[Str, RuntimeLoad]()
 
 fun relativeUrl(path: Str, base: Str): Str = new URL(path, base).href
 
-fun withWat(wat: Str, description: Str, use: dyn -> dyn): dyn =
-  // Binaryen 132 can emit compact import groups when this feature is enabled.
-  // Node 22 rejects that binary encoding, so keep the standard import entries.
-  let features = binaryen.Features.All - binaryen.Features.CompactImports
-  let mod = binaryen.parseText(wat, features)
-  let result = Runtime.try_catch of
-    () =>
-      // Binaryen may return 1 rather than true from validate().
-      if not mod.validate() do throw Error("Invalid generated WASM module: " + description)
-      use(mod)
-    error =>
-      mod.dispose()
-      throw error
-  mod.dispose()
-  result
-
-fun formatWat(wat: Str, folded: Bool): Str =
-  withWat(wat, "worksheet", mod => if folded then mod.emitText() else mod.emitStackIR())
-
 fun instantiateBinary(binary: dyn, imports: dyn): dyn =
   assert WebAssembly.validate(binary)
   new WebAssembly.Instance(new WebAssembly.Module(binary), imports)
-
-fun compileWat(wat: Str, imports: dyn, description: Str): dyn =
-  let binary = withWat(wat, description, mod => mod.emitBinary())
-  instantiateBinary(binary, imports)
 
 fun instanceImports(imports: dyn, pages: Int): dyn =
   let memory = new WebAssembly.Memory({initial: pages})
@@ -183,22 +159,16 @@ class Worksheet(val system: dyn, val native: dyn) with
     handlers.await(loadImports("file:///", paths, imports, native))
     ()
 
-  // Instantiates a worksheet block with `load`, given the imports of the runtime, the
+  // Instantiates the `binary` of a worksheet block with the imports of the runtime, the
   // loaded files and the earlier blocks, then runs its `entry` function and exposes its
   // exports to later blocks as `repl<index>`.
-  private fun runWith(load: dyn -> dyn, entry: Str, pages: Int, index: Int): dyn =
-    let instance = load(instanceImports(imports, pages))
+  fun run(binary: dyn, entry: Str, pages: Int, index: Int): dyn =
+    let instance = instantiateBinary(binary, instanceImports(imports, pages))
     let result = invoke(native, system.mlx_exn, instance.exports.(entry), [])
     // Publish only after entry execution succeeds; later blocks must never import
     // storage from an initializer that failed halfway through.
     set imports.("repl" + index) = instance.exports
     result
-
-  fun run(wat: Str, entry: Str, pages: Int, index: Int): dyn =
-    runWith(blockImports => compileWat(wat, blockImports, "worksheet"), entry, pages, index)
-
-  fun runBinary(binary: dyn, entry: Str, pages: Int, index: Int): dyn =
-    runWith(blockImports => instantiateBinary(binary, blockImports), entry, pages, index)
 
 @async
 fun worksheet(url: Str, entry: Str, native: dyn): Worksheet =
