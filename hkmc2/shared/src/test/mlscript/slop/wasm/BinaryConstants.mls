@@ -1,0 +1,67 @@
+:.
+:wbin
+
+// Signed LEB128 immediates on both sides of each boundary between 7-bit groups, and the extremes.
+// The multiplier of the hash is odd, so any single miscoded constant changes the result.
+fun step32(h: Int32, x: Int32): Int32 = wasm.i32.add(wasm.i32.mul(h, Int32(31)), x)
+fun mix32(h: Int32, a: Int32, b: Int32, c: Int32, d: Int32): Int32 = step32(step32(step32(step32(h, a), b), c), d)
+val h1: Int32 = mix32(Int32(0), Int32(63), Int32(64), Int32(-64), Int32(-65))
+val h2: Int32 = mix32(h1, Int32(8191), Int32(8192), Int32(-8192), Int32(-8193))
+val h3: Int32 = mix32(h2, Int32(1048575), Int32(1048576), Int32(-1048576), Int32(-1048577))
+val h4: Int32 = mix32(h3, Int32(134217727), Int32(134217728), Int32(-134217728), Int32(-134217729))
+mix32(h4, Int32(2147483647), Int32(-2147483648), wasm.i32.const(-1), wasm.i32.const(0))
+//│ Wasm result:
+//│ = 114792962
+
+fun step64(h: Int64, x: Int64): Int64 = wasm.i64.add(wasm.i64.mul(h, Int64(31)), x)
+fun mix64(h: Int64, a: Int64, b: Int64, c: Int64, d: Int64): Int64 = step64(step64(step64(step64(h, a), b), c), d)
+val g1: Int64 = mix64(Int64(0), Int64(63), Int64(64), Int64(-64), Int64(-65))
+val g2: Int64 = mix64(g1, Int64(8191), Int64(8192), Int64(-8192), Int64(-8193))
+val g3: Int64 = mix64(g2, Int64(1048575), Int64(1048576), Int64(-1048576), Int64(-1048577))
+val g4: Int64 = mix64(g3, Int64(134217727), Int64(134217728), Int64(-134217728), Int64(-134217729))
+val g5: Int64 = mix64(g4, Int64(17179869183), Int64(17179869184), Int64(-17179869184), Int64(-17179869185))
+val g6: Int64 = mix64(g5, Int64(2199023255551), Int64(2199023255552), Int64(-2199023255552), Int64(-2199023255553))
+val g7: Int64 = mix64(g6, Int64(281474976710655), Int64(281474976710656), Int64(-281474976710656), Int64(-281474976710657))
+val g8: Int64 = mix64(g7, Int64(36028797018963967), Int64(36028797018963968), Int64(-36028797018963968), Int64(-36028797018963969))
+val g9: Int64 = mix64(g8, Int64(4611686018427387903), Int64(4611686018427387904), Int64(-4611686018427387904), Int64(-4611686018427387905))
+mix64(g9, Int64(2147483648), Int64(-2147483649), wasm.i64.const(-1), wasm.i64.const(0))
+//│ Wasm result:
+//│ = -8428248783986404160n
+
+// The extremes of `Int`, whose values are `i31ref`s.
+1073741823 + -1073741824
+//│ Wasm result:
+//│ = -1
+
+Int64(9223372036854775807)
+//│ Wasm result:
+//│ = 9223372036854775807n
+
+wasm.i64.const(-9223372036854775808)
+//│ Wasm result:
+//│ = -9223372036854775808n
+
+// The sign of a zero is only observable through its bits.
+wasm.i64.reinterpret_f64(Float64(-0))
+//│ Wasm result:
+//│ = -9223372036854775808n
+
+wasm.i32.reinterpret_f32(Float32(-0))
+//│ Wasm result:
+//│ = -2147483648
+
+Float64(4.9e-324)
+//│ Wasm result:
+//│ = 5e-324
+
+Float64(1.7976931348623157e308)
+//│ Wasm result:
+//│ = 1.7976931348623157e+308
+
+Float32(1.0e-45)
+//│ Wasm result:
+//│ = 1.401298464324817e-45
+
+Float32(3.4028235e38)
+//│ Wasm result:
+//│ = 3.4028234663852886e+38

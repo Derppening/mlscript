@@ -23,3 +23,137 @@ p.x * 10 + p.y
 add(p.x, p.y)
 //│ Wasm result:
 //│ = 7
+
+val big: Int64 = Int64(4294967296)
+//│ Wasm result:
+//│ = {}
+
+// Imports of an unboxed global and of a class type from earlier blocks.
+wasm.i64.add(big, Int64(1))
+//│ Wasm result:
+//│ = 4294967297n
+
+Point(5, 6).y * 10 + p.x
+//│ Wasm result:
+//│ = 63
+
+// Export and import names are UTF-8.
+let café = 1
+//│ Wasm result:
+//│ = {}
+
+café + 1
+//│ Wasm result:
+//│ = 2
+
+
+// UTF-16 data of 2-, 3- and 4-byte UTF-8 characters and a NUL.
+"é€😀\u0000!"
+//│ Wasm result:
+//│ = "é€😀\u0000!"
+
+// A data segment longer than 127 bytes, and a second literal at a nonzero offset.
+["0123456789012345678901234567890123456789012345678901234567890123456789", "second"].[1]
+//│ Wasm result:
+//│ = "second"
+
+
+// Each `br` below crosses `if` arms, which count as label levels.
+fun grid(n) =
+  let i = 0 in let total = 0 in do rows:
+    if i === n do rows.break(total)
+    let j = 0
+    do cols:
+      if j === 3 do cols.break(())
+      if j === 1 do
+        set j += 1
+        cols.continue
+      if i === 2 do
+        if j === 2 do rows.break(total + 1000)
+      set total += i * 10 + j
+      set j += 1
+      cols.continue
+    set i += 1
+    rows.continue
+grid(2) * 10000 + grid(4)
+//│ Wasm result:
+//│ = 241044
+
+fun steps() =
+  let i = 0
+  let acc = 0
+  while i < 5 do
+    if i is
+      0 then set acc += 1
+      1 then
+        if acc === 1 then set acc += 10 else set acc += 1000
+      else set acc += 100
+    set i += 1
+  acc
+steps()
+//│ Wasm result:
+//│ = 311
+
+
+class A() with
+  open fun f(x) = x + 1
+class B() extends A() with
+  override fun f(x) = x * 2
+fun call(a: A) = a.f(5)
+fun kind(x) = if x is
+  B then 2
+  A then 1
+  else 0
+call(A()) * 1000 + call(B()) * 10 + kind(B()) * 100 + kind(A()) + kind(null) + kind(1)
+//│ Wasm result:
+//│ = 6301
+
+// The types declared after a recursion group must keep their indices.
+:noInline
+class Ping(val other: Pong)
+class Pong(val other: Ping)
+class After(val n)
+fun isPing(x) = if x is Ping then 1 else 0
+isPing(After(1)) + After(2).n
+//│ Wasm result:
+//│ = 2
+
+[10, 20, 30, 40].[-2]
+//│ Wasm result:
+//│ = 30
+
+// Locals are encoded in runs of equal types, which interleaved declarations keep short.
+fun locals(a: Int32, b: Int64, c: Float32, d: Float64): Int32 =
+  val i1: Int32 = wasm.i32.add(a, Int32(1))
+  val l1: Int64 = wasm.i64.add(b, Int64(2))
+  val f1: Float32 = wasm.f32.add(c, c)
+  val d1: Float64 = wasm.f64.add(d, d)
+  val i2: Int32 = wasm.i32.add(a, Int32(10))
+  val l2: Int64 = wasm.i64.mul(b, Int64(3))
+  val f2: Float32 = wasm.f32.add(c, Float32(1))
+  val d2: Float64 = wasm.f64.add(d, Float64(1))
+  wasm.i32.add of
+    wasm.i32.add(i1, i2)
+    wasm.i32.add of
+      wasm.i32.add(wasm.i32.mul(wasm.i64.eq(l1, Int64(5)), Int32(100)), wasm.i32.mul(wasm.i64.eq(l2, Int64(9)), Int32(1000)))
+      wasm.i32.add(wasm.i32.mul(wasm.f32.lt(f1, f2), Int32(10000)), wasm.i32.mul(wasm.f64.gt(d1, d2), Int32(100000)))
+locals(Int32(0), Int64(3), Float32(0.5), Float64(1.5))
+//│ Wasm result:
+//│ = 111111
+
+
+:re
+throw "boom"
+//│ Wasm result:
+//│ ═══[RUNTIME ERROR] boom
+
+
+import "../../../mlscript-compile/wasm/modules/inheritance/Base.mls"
+//│ Wasm result:
+//│ = {}
+
+// The inherited vtable slot refers to the imported method, which needs a declarative element segment.
+class Sub(val v) extends Base(v)
+Sub(40).answer(2)
+//│ Wasm result:
+//│ = 42
