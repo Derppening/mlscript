@@ -22,15 +22,15 @@ import scala.reflect.ClassTag
 
 /** The emitted Wasm module.
   *
-  * @param wat
-  *   The generated WAT for the module.
+  * @param contents
+  *   The definitions of the module.
   * @param entryName
   *   The name of the module entry function.
   * @param systemMemMinPages
   *   The minimum number of imported system-memory pages required by the module.
   */
 final case class CompiledWasmModule(
-    wat: Document,
+    contents: WasmModule,
     entryName: Str,
     systemMemMinPages: Int,
 )
@@ -63,7 +63,7 @@ class FuncInfo(
     val body: Seq[Expr],
     val optionalParams: Set[Int],
     val wrapId: Opt[Str] -> Opt[Str] = N -> N,
-)(using Ctx, Raise, State) extends ToWat:
+)(using Ctx, Raise, State):
 
   /** Symbolic identifier for the function. */
   val id = SymIdx(summon[Ctx].funcScp.allocateOrGetNameWrapped(sym, wrapId))
@@ -78,15 +78,6 @@ class FuncInfo(
 
   /** The name under which the module exports this function; see [[Ctx.fileExportName]]. */
   def exportName: Str = summon[Ctx].fileExportName(sym, "func", wrapId)
-
-  def toWat: Document =
-    doc"""(func ${id.toWat} (export "$exportName") ${typeUse.toWat}${
-        getSignatureType.toWat.surroundUnlessEmpty(doc" ")
-      } #{ ${
-        locals.map: p =>
-          doc"(local ${p._2.toWat} ${p._1.localType.toWat})"
-        .mkDocument(doc" # ").surroundUnlessEmpty(doc" # ")
-      } # ${body.map(_.toWat).mkDocument(doc" # ")} #} )"""
 end FuncInfo
 
 /** A Wasm global and its associated information.
@@ -107,16 +98,13 @@ class GlobalInfo(
     val init: Expr,
     val sym: ScopedSymbol,
     val wrapId: Opt[Str] -> Opt[Str] = N -> N,
-)(using Ctx, Raise) extends ToWat:
+)(using Ctx, Raise):
 
   /** Symbolic identifier for the global. */
   val id: SymIdx = SymIdx(summon[Ctx].globalScp.allocateOrGetNameWrapped(sym, wrapId))
 
   /** The name under which the module exports this global; see [[Ctx.fileExportName]]. */
   def exportName: Str = summon[Ctx].fileExportName(sym, "global", wrapId)
-
-  def toWat: Document =
-    doc"""(global ${id.toWat} (export "$exportName") ${globalType.toWat} ${init.toWat})"""
 end GlobalInfo
 
 /** A WebAssembly memory and its associated information.
@@ -130,13 +118,10 @@ end GlobalInfo
   * @param wrapId
   *   A pair of optional strings for adding a prefix and suffix to the generated identifier of this memory.
   */
-class MemInfo(val sym: ExternSymbol, val memType: MemType, val wrapId: Opt[Str] -> Opt[Str] = N -> N)(using Ctx, Raise)
-    extends ToWat:
+class MemInfo(val sym: ExternSymbol, val memType: MemType, val wrapId: Opt[Str] -> Opt[Str] = N -> N)(using Ctx, Raise):
 
   /** Symbolic identifier for the memory. */
   val id: SymIdx = SymIdx(summon[Ctx].memoryScp.allocateOrGetNameWrapped(sym, wrapId))
-
-  def toWat: Document = doc"(memory ${id.toWat} ${memType.toWat})"
 end MemInfo
 
 /** A Wasm type and its associated information.
@@ -157,7 +142,7 @@ final class TypeInfo(
     val compType: CompType,
     val objectTag: Opt[Int],
     val wrapId: Opt[Str] -> Opt[Str] = N -> N,
-)(using Ctx, Raise) extends ToWat:
+)(using Ctx, Raise):
 
   /** Symbolic identifier for the type. */
   val id = SymIdx(summon[Ctx].typeScp.allocateOrGetNameWrapped(sym, wrapId))
@@ -166,8 +151,6 @@ final class TypeInfo(
   def asFunctionType_! : FunctionType = compType match
     case funcType: FunctionType => funcType
     case _ => lastWords(s"type `${id.id}` is not a function type")
-
-  def toWat: Document = doc"(type ${id.toWat} ${compType.toWat})"
 
 /** A WebAssembly exception tag declaration.
   *
@@ -183,13 +166,10 @@ class TagInfo(
     val typeUse: TypeUse,
     val sym: LocalVarSymbol,
     val wrapId: Opt[Str] -> Opt[Str] = N -> N,
-)(using Ctx, Raise) extends ToWat:
+)(using Ctx, Raise):
 
   /** Symbolic identifier for the tag. */
   val id: SymIdx = SymIdx(summon[Ctx].tagScp.allocateOrGetNameWrapped(sym, wrapId))
-
-  def toWat: Document =
-    doc"""(tag ${id.toWat} (export "${id.id}") ${typeUse.toWat})"""
 end TagInfo
 
 enum WasmIntrinsicType:
@@ -635,7 +615,7 @@ object Ctx:
 end Ctx
 
 /** Context for [[WasmBuilder]]. */
-class Ctx(using Elaborator.Ctx, State) extends ToWat:
+class Ctx(using Elaborator.Ctx, State):
 
   import Ctx.prettyString
 
@@ -781,17 +761,6 @@ class Ctx(using Elaborator.Ctx, State) extends ToWat:
 
   private val singletons = MutMap.empty[ModuleOrObjectSymbol, () => Ctx.SingletonInfo]
   private val virtualTables = MutMap.empty[BaseTypeSymbol, () => Ctx.VirtualTable]
-  private def imports: Seq[Import[?]] =
-    val importedFuncs = funcs.collect:
-      case (_, imp: Import[ExternType.Func]) => imp
-    val importedGlobals = globals.collect:
-      case (_, imp: Import[ExternType.Global]) => imp
-    val importedMems = memories.collect:
-      case (_, imp: Import[ExternType.Mem]) => imp
-    val importedTags = tags.valuesIterator.collect:
-      case imp @ Import(_, _, _: ExternType.Tag) => imp
-    (importedFuncs ++ importedGlobals ++ importedMems).toSeq ++ importedTags
-
   private def globalExternType(
       globalEntry: GlobalInfo | Import[ExternType.Global],
   )(using Ctx, Raise): ExternType.Global =
@@ -1098,28 +1067,45 @@ class Ctx(using Elaborator.Ctx, State) extends ToWat:
             inheritanceComponent
   end orderedTypeGroups
 
-  def toWat: Document =
-    val definedGlobals = globals.valuesIterator.collect:
-      case globalInfo: GlobalInfo => globalInfo.toWat
-    val memDefns = memories.valuesIterator.collect:
-      case memInfo: MemInfo => memInfo.toWat
-    val funcDefns = funcs.valuesIterator.collect:
-      case funcInfo: FuncInfo => funcInfo.toWat
-    val typeDefns = orderedTypeGroups.map:
-      case id :: Nil => types(id).toWat
-      case component => doc"(rec #{  # ${component.map(types(_).toWat).mkDocument(doc" # ")} #} )"
-    doc"(module #{  # ${
-        (
-          typeDefns
-            ++ imports.iterator.map(_.toWat)
-            ++ tags.valuesIterator.collect { case t: TagInfo => t.toWat }
-            ++ definedGlobals
-            ++ memDefns
-            ++ funcDefns
-            ++ dataSegments.valuesIterator.map(_.toWat)
-            ++ elemSegments.valuesIterator.map(_.toWat)
-        ).toSeq.mkDocument(doc" # ")
-      } #} )"
-  end toWat
+  /** Captures the module built so far as an immutable [[WasmModule]], resolving the export names of its functions and
+    * globals and the types of its functions' locals.
+    */
+  def snapshot(using Raise): WasmModule =
+    given Ctx = this
+    // * Export names are allocated on first request, from one namespace shared by functions and globals. Request them
+    // * in the order of `fileInterface` (functions, then globals), so that the names do not depend on which of the two
+    // * requests them first.
+    // * Resolving the type of a local can demand a lazily imported type definition, so the functions are captured
+    // * before the type definitions are ordered.
+    val funcDefs = funcs.valuesIterator.collect:
+      case f: FuncInfo =>
+        WasmModule.FuncDef(
+          id = f.id,
+          exportName = f.exportName,
+          typeUse = f.typeUse,
+          signature = f.getSignatureType,
+          locals = f.locals.iterator.map((sym, id) => WasmModule.Local(id, sym.localType)).toVector,
+          body = f.body,
+        )
+    .toVector
+    val globalDefs = globals.valuesIterator.collect:
+      case g: GlobalInfo => WasmModule.GlobalDef(g.id, g.exportName, g.globalType, g.init)
+    .toVector
+    WasmModule(
+      types = orderedTypeGroups.iterator.map: group =>
+        WasmModule.RecGroup(group.iterator.map(id => WasmModule.TypeDef(id, types(id).compType)).toVector)
+      .toVector,
+      funcImports = funcs.collect { case (_, imp: Import[ExternType.Func]) => imp }.toVector,
+      globalImports = globals.collect { case (_, imp: Import[ExternType.Global]) => imp }.toVector,
+      memImports = memories.collect { case (_, imp: Import[ExternType.Mem]) => imp }.toVector,
+      tagImports = tags.collect { case (_, imp: Import[ExternType.Tag]) => imp }.toVector,
+      tags = tags.valuesIterator.collect { case t: TagInfo => WasmModule.TagDef(t.id, t.id.id, t.typeUse) }.toVector,
+      globals = globalDefs,
+      memories = memories.valuesIterator.collect { case m: MemInfo => WasmModule.MemDef(m.id, m.memType) }.toVector,
+      funcs = funcDefs,
+      data = dataSegments.valuesIterator.toVector,
+      elems = elemSegments.valuesIterator.toVector,
+    )
+  end snapshot
 
 end Ctx

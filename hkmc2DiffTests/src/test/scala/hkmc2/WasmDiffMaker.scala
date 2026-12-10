@@ -119,7 +119,7 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
           worksheetInterfaces.toVector.zipWithIndex.map((abi, i) => FileImport(s"repl$i", abi))
         WasmBuilder.fresh(FileCompilation(fileImports, sourceImports.toSet))
           .worksheetModule(pgrm, wd, symbolsToPreserve)
-      val modWat = compiled.module.wat
+      val modWat = compiled.module.contents.toWat
       val mainFnNme = compiled.module.entryName
       val systemMemMinPages = compiled.module.systemMemMinPages
       val modWatJsLit = JSBuilder.makeStringLiteral(modWat.mkString(output.ColWidth))

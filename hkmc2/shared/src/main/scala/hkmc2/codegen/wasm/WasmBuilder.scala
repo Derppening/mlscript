@@ -2816,7 +2816,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
 
     val interface = ctx.fileInterface(fileClasses,
       namespaces.valuesIterator.filter(ns => localNamespaces(ns.module)).toVector, exprt)
-    CompiledWasmFile(CompiledWasmModule(ctx.toWat, entryName, systemMemMinPages), interface)
+    CompiledWasmFile(CompiledWasmModule(ctx.snapshot, entryName, systemMemMinPages), interface)
 
   /** The common headers used by source-class layouts and the runtime's intrinsic Unit layout. */
   private def initializeObjectTypes()(using Raise): Unit =
