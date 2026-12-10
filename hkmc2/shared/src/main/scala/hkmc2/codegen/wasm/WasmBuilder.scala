@@ -13,6 +13,7 @@ import syntax.Tree.{BoolLit, DecLit, IntLit, MachineNumLit, StrLit, UnitLit, Ide
 import wasm.{Import as WasmImport, SlotSymbol as WasmSlotSymbol, Param as WasmParam}
 import Message.MessageContext
 
+import scala.collection.immutable.ArraySeq
 import scala.collection.mutable.{ArrayBuffer as ArrayBuf, LinkedHashMap, Queue}
 import scala.util.boundary, boundary.break
 import sourcecode.Line
@@ -414,7 +415,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
   /** Synthetic field symbol for the direct-parent RTTI reference used by runtime subtype checks. */
   private val parentFieldSym: TermSymbol = TermSymbol(syntax.MutVal, owner = N, Ident("$parent"), erasure = N)
 
-  private case class StringLitInfo(offset: Int, byteLen: Int, watBytes: Str)
+  private case class StringLitInfo(offset: Int, byteLen: Int, bytes: ArraySeq[Byte])
   private val stringLits: LinkedHashMap[Str, StringLitInfo] = LinkedHashMap.empty
   private val initFuncSyms: LinkedHashMap[BaseTypeSymbol, BlockMemberSymbol] = LinkedHashMap.empty
   // Import metadata is available before lowering, but resolving an RTTI index emits
@@ -1305,18 +1306,15 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
     stringLits.getOrElseUpdate(
       value,
       if value.isEmpty then
-        StringLitInfo(offset = 0, byteLen = 0, watBytes = "")
+        StringLitInfo(offset = 0, byteLen = 0, bytes = ArraySeq.empty)
       else
-        val sb = new StringBuilder(value.length * 6)
-        value.foreach: ch =>
-          val codeUnit = ch.toInt
-          sb.append(f"\\${codeUnit & 0xff}%02x")
-          sb.append(f"\\${(codeUnit >>> 8) & 0xff}%02x")
-        val watBytes = sb.toString
+        // Encode the UTF-16 code units directly, low byte first: `getBytes` would replace lone surrogates.
+        val bytes = ArraySeq.from:
+          value.iterator.flatMap(ch => Iterator((ch & 0xff).toByte, ((ch >>> 8) & 0xff).toByte))
         val offset = (nextStringDataOffset + 1) & ~1
         val byteLen = value.length * 2
         nextStringDataOffset = offset + byteLen
-        StringLitInfo(offset = offset, byteLen = byteLen, watBytes = watBytes),
+        StringLitInfo(offset = offset, byteLen = byteLen, bytes = bytes),
     )
 
   /** Ensures imports required for string materialization exist and returns the constructor function.
@@ -2950,7 +2948,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
           if lit.byteLen > 0 then
             ctx.addDataSegment(DataSegment.Active(
               offset = i32.const(lit.offset),
-              bytes = Seq(lit.watBytes),
+              bytes = lit.bytes,
               memuse = N,
               sym = TempSymbol(
                 N,

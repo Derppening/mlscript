@@ -12,6 +12,7 @@ import semantics.{
 import utils.Scope
 
 import scala.collection.Map
+import scala.collection.immutable.ArraySeq
 
 /** Symbols that can represent an importable or exportable Wasm construct.
   *
@@ -182,7 +183,7 @@ case class Field(ty: ValType, mutable: Bool, id: Str):
     * and accesses must use this identifier, with the offset in the complete struct layout. */
   def index(offset: Int): FieldIdx =
     require(offset >= 0)
-    FieldIdx(SymIdx(s"$id@$offset"))
+    FieldIdx(id, offset)
 
   def toWat(offset: Int): Document =
     doc"(field ${index(offset).toWat} ${if mutable then doc"(mut ${ty.toWat})" else ty.toWat})"
@@ -281,8 +282,10 @@ case class FuncIdx(idx: SymIdx) extends CtxIdx(idx)
 /** An index bound to the ''locals'' index space. */
 case class LocalIdx(idx: SymIdx) extends CtxIdx(idx)
 
-/** An index bound to the ''fields'' index space. */
-case class FieldIdx(idx: SymIdx) extends CtxIdx(idx)
+/** An index bound to the ''fields'' index space: the field at position `offset` of a struct layout, identified
+  * symbolically as `$name@offset` (see [[Field.index]]).
+  */
+case class FieldIdx(name: Str, offset: Int) extends CtxIdx(SymIdx(s"$name@$offset"))
 
 /** An index bound to the ''tags'' index space. */
 case class TagIdx(idx: SymIdx) extends CtxIdx(idx)
@@ -376,22 +379,26 @@ case class MemUse(memidx: MemIdx) extends ToWat:
   def toWat: Document = doc"(memory ${memidx.toWat})"
 
 object DataSegment:
+  /** Renders `bytes` as a WAT string literal, escaping every byte. */
+  private def bytesWat(bytes: ArraySeq[Byte]): Str =
+    s"\"${bytes.iterator.map(b => f"\\${b & 0xff}%02x").mkString}\""
+
   /** A passive data segment, which is not associated with any memory and must be explicitly loaded with `memory.init`.
     */
   case class Passive(
-      bytes: Seq[Str],
+      bytes: ArraySeq[Byte],
       override val sym: ExternSymbol,
       wrapId: Opt[Str] -> Opt[Str] = N -> N,
   )(using Ctx, Raise) extends DataSegment(bytes, sym, wrapId):
 
     def toWat: Document =
-      doc"(data ${id.toWat}${bytes.map(s => s"\"$s\"").mkDocument(doc" ").surroundUnlessEmpty(doc" ")})"
+      doc"(data ${id.toWat} ${bytesWat(bytes)})"
 
   /** An active data segment, which is automatically copied into a memory given by `memuse` and `offset`.
     */
   case class Active(
       offset: Expr,
-      bytes: Seq[Str],
+      bytes: ArraySeq[Byte],
       memuse: Opt[MemUse],
       override val sym: ExternSymbol,
       wrapId: Opt[Str] -> Opt[Str] = N -> N,
@@ -400,14 +407,12 @@ object DataSegment:
     def toWat: Document =
       doc"(data ${id.toWat}${
           memuse.fold(doc"")(memuse => doc" ${memuse.toWat}")
-        } ${offset.toWat}${
-          bytes.map(s => s"\"$s\"").mkDocument(doc" ").surroundUnlessEmpty(doc" ")
-        })"
+        } ${offset.toWat} ${bytesWat(bytes)})"
 end DataSegment
 
 /** A data segment entry. */
 sealed abstract class DataSegment(
-    bytes: Seq[Str],
+    bytes: ArraySeq[Byte],
     val sym: ExternSymbol,
     wrapId: Opt[Str] -> Opt[Str],
 )(using Ctx, Raise) extends ToWat:
