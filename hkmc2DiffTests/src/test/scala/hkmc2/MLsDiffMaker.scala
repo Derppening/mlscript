@@ -101,6 +101,7 @@ abstract class MLsDiffMaker extends DiffMaker:
   val noInlineOpt = NullaryCommand("noInline")
   val inlineThreshold = Command("inlineThreshold")(_.trim.toInt)
   val noTailRecOpt = NullaryCommand("noTailRec")
+  val wasmOpt = NullaryCommand("wasmOpt")
   val deforest = Command("deforest")(_.trim)
   val patMatConsequentSharingThreshold = Command("patMatConsequentSharingThreshold")(_.trim.toInt)
   val flowBasedOpt = Command("flowBasedOpt")(_.trim)
@@ -226,6 +227,7 @@ abstract class MLsDiffMaker extends DiffMaker:
               debugDce = flags.contains("debugDce"),
             ))),
         dataFlowAnalysis = noOptimizations.isUnset,
+        wasmOpt = wasmOpt.isSet,
       ),
       checkInvariants = true,
     )

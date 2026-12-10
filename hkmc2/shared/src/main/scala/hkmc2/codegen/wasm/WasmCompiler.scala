@@ -93,7 +93,7 @@ export default undefined;
     val wasm = source.up / "RuntimeWasm.wasm"
     artifact.compiledWasm:
       WasmCompiler.unlessFailed(summon[Raise]): raise =>
-        WasmBuilder.runtimeModule(using artifact.ctx, tl, artifact.state, raise)
+        WasmBuilder.runtimeModule(opt.Pipeline.forConfig(artifact.config))(using artifact.ctx, tl, artifact.state, raise)
     .map: compiled =>
       artifact.materialize(moduleOutputs(wasm, compiled.module.contents, artifact.config.wasmEmitWat))
       WasmRuntime(runtimeLoaderPath, wasm, compiled)
@@ -138,7 +138,7 @@ export default undefined;
             given State = art.state
             given Elaborator.Ctx = art.ctx
             val sourceSymbols = art.sourceImports.iterator.map(_.sym).toSet
-            WasmBuilder.fresh(FileCompilation(bindings, sourceSymbols)).fileModule(
+            WasmBuilder.fresh(FileCompilation(bindings, sourceSymbols), opt.Pipeline.forConfig(art.config)).fileModule(
               art.ir.copy(imports = art.ir.imports.filterNot(_._1 == State.runtimeSymbol)), art.compilationUnit.defaultExport, path.up)
         .map: compiled =>
           val wasmPath = output(path, ".wasm")

@@ -119,7 +119,7 @@ abstract class WasmDiffMaker extends InvalMLDiffMaker:
         val fileImports = Vector(FileImport("system", runtime.compiled.interface)) ++
           linkedFiles.values.toVector.zipWithIndex.map { case ((_, compiled), i) => FileImport(s"module$i", compiled.interface) } ++
           worksheetInterfaces.toVector.zipWithIndex.map((abi, i) => FileImport(s"repl$i", abi))
-        WasmBuilder.fresh(FileCompilation(fileImports, sourceImports.toSet))
+        WasmBuilder.fresh(FileCompilation(fileImports, sourceImports.toSet), opt.Pipeline.forConfig(config))
           .worksheetModule(pgrm, wd, symbolsToPreserve)
       val modWat = WatPrinter.module(compiled.module.contents)
       val mainFnNme = compiled.module.entryName

@@ -28,6 +28,7 @@
 - `:ignore`: ignore failures, but do not expect them, either.
 - `:wasm`: enable Wasm path.
 - `:wat`, `:fwat`, `:swat`: print Wasm text variants.
+- `:wasmOpt`: run the Wasm module optimization pipeline on the block's module (off by default); see `doc/wasm-modules.md`.
 
 ## Debugging Commands
 - `:dp`: Debug parsing.

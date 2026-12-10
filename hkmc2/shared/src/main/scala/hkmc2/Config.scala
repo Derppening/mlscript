@@ -71,6 +71,8 @@ case class Config(
   
   def flowBasedOpt: Opt[FlowBasedOpt] = optimizer.flowBasedOpt
   
+  def wasmOpt: Bool = optimizer.wasmOpt
+  
   def mapOptimizer(f: Optimizer => Optimizer): Config = copy(optimizer = f(optimizer))
   
 end Config
@@ -375,6 +377,8 @@ object Config:
     deadCodeElim: Bool,
     dataFlowAnalysis: Bool,
     flowBasedOpt: Opt[FlowBasedOpt],
+    // Runs the `codegen.wasm.opt` pipeline on each Wasm module before it is printed or encoded.
+    wasmOpt: Bool,
   )
   
   object Optimizer:
@@ -385,7 +389,8 @@ object Config:
       false,
       false,
       false,
-      N
+      N,
+      false,
     )
     
     val FastOpt = Optimizer(
@@ -396,6 +401,7 @@ object Config:
       deadCodeElim = true,
       dataFlowAnalysis = true,
       flowBasedOpt = S(FlowBasedOpt.default),
+      wasmOpt = false,
     )
 
 end Config
@@ -869,6 +875,8 @@ object ConfigParser:
       optionalField(value)(parseInt)(v => _.mapOptimizer(_.copy(inlining = v.map(Inliner(_)))))
     case "deadBranchRemoval" =>
       parsedField(value)(parseBool)(v => _.mapOptimizer(_.copy(deadBranchRemoval = v)))
+    case "wasmOpt" =>
+      parsedField(value)(parseBool)(v => _.mapOptimizer(_.copy(wasmOpt = v)))
     case _ =>
       raise(ErrorReport(
         msg"Unknown config field '${name}'" -> value.toLoc :: Nil,

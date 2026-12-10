@@ -211,6 +211,33 @@ concurrent files and worksheets share the same Unit and exception tag. Move the
 runtime sources' compiled JavaScript support, `RuntimeWasm.wasm`, module outputs,
 and dependency tree together while retaining their relative locations.
 
+## Module optimization
+
+`codegen.wasm.opt.Pipeline` is an ordered list of passes, each a named function from
+one `WasmModule` to another. The builder runs it once on each module it builds (a
+file module, the runtime or a worksheet block) before the module is printed or encoded,
+so `:wat` output, `.wat` files and `.wasm` binaries show the same module. The pipeline
+is off by default: it runs when the configuration of the module's source sets
+`#config(wasmOpt: true)`, or in diff tests `:wasmOpt`. The runtime module follows the
+runtime source's own configuration.
+
+The passes change no type definition, import or export, so type identity across
+modules is unaffected:
+
+- *Redundant casts* removes a `ref.cast` whose operand's static type already has the
+  target's heap type and is non-nullable or the target is nullable. The static type of
+  a `local.get` or `global.get` is the declared type of its local or global, that of a
+  `ref.i31` is `(ref i31)`, and that of any other operand is the result type the
+  builder recorded. Subtyping through declared supertypes is not used.
+- *Tail returns* replaces a `return` that ends a function body with its operands,
+  when nothing before it leaves values on the stack and its operands match the
+  function's result count. A `return` nested in a `block` or `if` is kept.
+- *Unneeded declarations* removes the declarative element segments that no
+  `ref.func` in a function body needs. Validation requires a function referenced by
+  such a `ref.func` to occur outside the function bodies, in an export, a global
+  initializer or an element segment. Every defined function is exported, so only
+  segments declaring imported functions referenced from function bodies remain.
+
 ## Caching and failures
 
 Backend results are memoized on the authoritative frontend artifact. A changed

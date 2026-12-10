@@ -159,14 +159,14 @@ object WasmBuilder:
     val StringFromUtf16ImportName = "mlx_str_from_utf16"
     val WasmPageSizeBytes = 65536
 
-  def fresh(linking: FileCompilation)(using Elaborator.Ctx, TraceLogger, State): WasmBuilder =
-    new WasmBuilder(Ctx.empty, linking)
+  def fresh(linking: FileCompilation, pipeline: opt.Pipeline)(using Elaborator.Ctx, TraceLogger, State): WasmBuilder =
+    new WasmBuilder(Ctx.empty, linking, pipeline)
 
-  /** Compiles the runtime module, which every file module and worksheet imports as [[ExternIntrinsics.SystemModule]].
-    * See [[WasmBuilder.runtimeModule]].
+  /** Compiles the runtime module, which every file module and worksheet imports as [[ExternIntrinsics.SystemModule]],
+    * and optimizes it with `pipeline`. See [[WasmBuilder.runtimeModule]].
     */
-  def runtimeModule(using Elaborator.Ctx, TraceLogger, State, Raise): CompiledWasmFile =
-    new WasmBuilder(Ctx.empty, FileCompilation(Vector.empty, Set.empty)).runtimeModule()
+  def runtimeModule(pipeline: opt.Pipeline)(using Elaborator.Ctx, TraceLogger, State, Raise): CompiledWasmFile =
+    new WasmBuilder(Ctx.empty, FileCompilation(Vector.empty, Set.empty), pipeline).runtimeModule()
 
   /** Creates the intrinsic definition for `name`.
     */
@@ -286,8 +286,8 @@ object WasmBuilder:
     createIntrinsicFunc(name, params, body)
 end WasmBuilder
 
-/** Compiles one program, with `linking` describing the files it imports. */
-class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogger, State):
+/** Compiles one program, with `linking` describing the files it imports, into a module optimized with `pipeline`. */
+class WasmBuilder(private val ctx: Ctx, linking: FileCompilation, pipeline: opt.Pipeline)(using TraceLogger, State):
   import Ctx.{SingletonInfo, wasmIntrinsicArities, wasmIntrinsicNameSet}
   import FunctionCtx.funcCtx
   import Instructions.{block as blockInstr, loop as loopInstr, *}
@@ -2810,7 +2810,7 @@ class WasmBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLog
 
     val interface = ctx.fileInterface(fileClasses,
       namespaces.valuesIterator.filter(ns => localNamespaces(ns.module)).toVector, exprt)
-    CompiledWasmFile(CompiledWasmModule(ctx.snapshot, entryName, systemMemMinPages), interface)
+    CompiledWasmFile(CompiledWasmModule(pipeline(ctx.snapshot), entryName, systemMemMinPages), interface)
 
   /** The common headers used by source-class layouts and the runtime's intrinsic Unit layout. */
   private def initializeObjectTypes()(using Raise): Unit =

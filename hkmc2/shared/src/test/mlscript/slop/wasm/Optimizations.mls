@@ -1,0 +1,283 @@
+:.
+:noInline
+
+// `:wasmOpt` runs the Wasm optimization pipeline. The first two blocks are each shown without and with it; the
+// blocks after them show what the pipeline keeps.
+
+// The receiver's cast in `Point_init`, the tail `return`s and the declarations of defined functions are removed.
+:wat
+class Point(val x, val y)
+Point(3, 4).y
+//│ Wat:
+//│ (module
+//│   (type $TypeInfoBase (sub (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $typeinfo@0 (mut (ref $TypeInfoBase))))))
+//│   (type $Point (sub $Object (struct (field $typeinfo@0 (mut (ref $TypeInfoBase))) (field $x@1 (mut (ref null any))) (field $y@2 (mut (ref null any))))))
+//│   (type $Point_typeinfo (sub $TypeInfoBase (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase)))))
+//│   (type $Point_init (func (param $this (ref $Point)) (param $x (ref null any)) (param $y (ref null any)) (result (ref $Point))))
+//│   (type $Point_ctor (func (param $x (ref null any)) (param $y (ref null any)) (result (ref $Point))))
+//│   (type $entry (func (result (ref null any))))
+//│   (global $Point_typeinfo (export "Point_typeinfo") (ref $Point_typeinfo) (struct.new $Point_typeinfo
+//│     (i32.const 1)
+//│     (ref.null $TypeInfoBase)))
+//│   (func $Point_init (export "Point_init") (type $Point_init) (param $this (ref $Point)) (param $x (ref null any)) (param $y (ref null any)) (result (ref $Point))
+//│     (struct.set $Point $x@1
+//│       (local.get $this)
+//│       (local.get $x))
+//│     (struct.set $Point $y@2
+//│       (local.get $this)
+//│       (local.get $y))
+//│     (return
+//│       (ref.cast (ref $Point)
+//│         (local.get $this))))
+//│   (func $Point_ctor (export "Point_ctor") (type $Point_ctor) (param $x (ref null any)) (param $y (ref null any)) (result (ref $Point))
+//│     (local $this (ref $Point))
+//│     (local.set $this
+//│       (struct.new $Point
+//│         (global.get $Point_typeinfo)
+//│         (ref.null any)
+//│         (ref.null any)))
+//│     (drop
+//│       (call $Point_init
+//│         (local.get $this)
+//│         (local.get $x)
+//│         (local.get $y)))
+//│     (return
+//│       (local.get $this)))
+//│   (func $entry (export "entry") (type $entry) (result (ref null any))
+//│     (local $tmp (ref null $Point))
+//│     (local.set $tmp
+//│       (call $Point_ctor
+//│         (ref.i31
+//│           (i32.const 3))
+//│         (ref.i31
+//│           (i32.const 4))))
+//│     (return
+//│       (struct.get $Point $y@2
+//│         (local.get $tmp))))
+//│   (elem $Point_init declare func $Point_init)
+//│   (elem $Point_ctor declare func $Point_ctor)
+//│   (elem $entry declare func $entry))
+//│ Wasm result:
+//│ = 4
+
+:wasmOpt
+:wat
+class Point(val x, val y)
+Point(3, 4).y
+//│ Wat:
+//│ (module
+//│   (type $TypeInfoBase (sub (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $typeinfo@0 (mut (ref $TypeInfoBase))))))
+//│   (type $Point (sub $Object (struct (field $typeinfo@0 (mut (ref $TypeInfoBase))) (field $x@1 (mut (ref null any))) (field $y@2 (mut (ref null any))))))
+//│   (type $Point_typeinfo (sub $TypeInfoBase (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase)))))
+//│   (type $Point_init (func (param $this (ref $Point)) (param $x (ref null any)) (param $y (ref null any)) (result (ref $Point))))
+//│   (type $Point_ctor (func (param $x (ref null any)) (param $y (ref null any)) (result (ref $Point))))
+//│   (type $entry (func (result (ref null any))))
+//│   (global $Point_typeinfo (export "Point_typeinfo") (ref $Point_typeinfo) (struct.new $Point_typeinfo
+//│     (i32.const 1)
+//│     (ref.null $TypeInfoBase)))
+//│   (func $Point_init (export "Point_init") (type $Point_init) (param $this (ref $Point)) (param $x (ref null any)) (param $y (ref null any)) (result (ref $Point))
+//│     (struct.set $Point $x@1
+//│       (local.get $this)
+//│       (local.get $x))
+//│     (struct.set $Point $y@2
+//│       (local.get $this)
+//│       (local.get $y))
+//│     (local.get $this))
+//│   (func $Point_ctor (export "Point_ctor") (type $Point_ctor) (param $x (ref null any)) (param $y (ref null any)) (result (ref $Point))
+//│     (local $this (ref $Point))
+//│     (local.set $this
+//│       (struct.new $Point
+//│         (global.get $Point_typeinfo)
+//│         (ref.null any)
+//│         (ref.null any)))
+//│     (drop
+//│       (call $Point_init
+//│         (local.get $this)
+//│         (local.get $x)
+//│         (local.get $y)))
+//│     (local.get $this))
+//│   (func $entry (export "entry") (type $entry) (result (ref null any))
+//│     (local $tmp (ref null $Point))
+//│     (local.set $tmp
+//│       (call $Point_ctor
+//│         (ref.i31
+//│           (i32.const 3))
+//│         (ref.i31
+//│           (i32.const 4))))
+//│     (struct.get $Point $y@2
+//│       (local.get $tmp))))
+//│ Wasm result:
+//│ = 4
+
+// A cast of an `i31` reference made by `ref.i31` is removed.
+:wat
+if 1 is 1 then 10 else 20
+//│ Wat:
+//│ (module
+//│   (type $TypeInfoBase (sub (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $typeinfo@0 (mut (ref $TypeInfoBase))))))
+//│   (type $entry (func (result (ref null i31))))
+//│   (func $entry (export "entry") (type $entry) (result (ref null i31))
+//│     (block $match
+//│       (if
+//│         (if (result i32)
+//│           (ref.test (ref i31)
+//│             (ref.i31
+//│               (i32.const 1)))
+//│           (then
+//│             (i32.eq
+//│               (i31.get_s
+//│                 (ref.cast (ref i31)
+//│                   (ref.i31
+//│                     (i32.const 1))))
+//│               (i32.const 1)))
+//│           (else
+//│             (i32.const 0)))
+//│         (then
+//│           (block $arm
+//│             (return
+//│               (ref.i31
+//│                 (i32.const 10))))))
+//│       (return
+//│         (ref.i31
+//│           (i32.const 20))))
+//│     (unreachable))
+//│   (elem $entry declare func $entry))
+//│ Wasm result:
+//│ = 10
+
+:wasmOpt
+:wat
+if 1 is 1 then 10 else 20
+//│ Wat:
+//│ (module
+//│   (type $TypeInfoBase (sub (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $typeinfo@0 (mut (ref $TypeInfoBase))))))
+//│   (type $entry (func (result (ref null i31))))
+//│   (func $entry (export "entry") (type $entry) (result (ref null i31))
+//│     (block $match
+//│       (if
+//│         (if (result i32)
+//│           (ref.test (ref i31)
+//│             (ref.i31
+//│               (i32.const 1)))
+//│           (then
+//│             (i32.eq
+//│               (i31.get_s
+//│                 (ref.i31
+//│                   (i32.const 1)))
+//│               (i32.const 1)))
+//│           (else
+//│             (i32.const 0)))
+//│         (then
+//│           (block $arm
+//│             (return
+//│               (ref.i31
+//│                 (i32.const 10))))))
+//│       (return
+//│         (ref.i31
+//│           (i32.const 20))))
+//│     (unreachable)))
+//│ Wasm result:
+//│ = 10
+
+// A cast of a nullable global to a non-nullable reference checks for null, and stays.
+class Counter with
+  fun get() = 1
+let counter = new Counter
+//│ Wasm result:
+//│ = {}
+
+:wasmOpt
+:wat
+counter.get()
+//│ Wat:
+//│ (module
+//│   (type $TypeInfoBase (sub (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $typeinfo@0 (mut (ref $TypeInfoBase))))))
+//│   (type $TypeInfoBase1 (sub (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase1)))))
+//│   (type $Object1 (sub (struct (field $typeinfo@0 (mut (ref $TypeInfoBase1))))))
+//│   (type $Counter (sub $Object1 (struct (field $typeinfo@0 (mut (ref $TypeInfoBase1))))))
+//│   (type $Counter_get (func (param $this (ref $Counter)) (result (ref null i31))))
+//│   (type $entry (func (result (ref null i31))))
+//│   (import "repl4" "Counter_get" (func $Counter_get (type $Counter_get)))
+//│   (import "repl4" "counter" (global $counter (mut (ref null $Counter))))
+//│   (func $entry (export "entry") (type $entry) (result (ref null i31))
+//│     (call $Counter_get
+//│       (ref.cast (ref $Counter)
+//│         (global.get $counter)))))
+//│ Wasm result:
+//│ = 1
+
+// A `return` that is not the last instruction of the function body stays.
+:wasmOpt
+:wat
+fun sign(x) = if x < 0 then -1 else 1
+sign(-5)
+//│ Wat:
+//│ (module
+//│   (type $TypeInfoBase (sub (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $typeinfo@0 (mut (ref $TypeInfoBase))))))
+//│   (type $sign (func (param $x (ref null any)) (result (ref null any))))
+//│   (type $lt_impl (func (param $lhs (ref null any)) (param $rhs (ref null any)) (result (ref null any))))
+//│   (type $entry (func (result (ref null any))))
+//│   (import "system" "lt_impl" (func $lt_impl (type $lt_impl)))
+//│   (func $sign (export "sign") (type $sign) (param $x (ref null any)) (result (ref null any))
+//│     (local $scrut (ref null any))
+//│     (local.set $scrut
+//│       (call $lt_impl
+//│         (local.get $x)
+//│         (ref.i31
+//│           (i32.const 0))))
+//│     (block $match
+//│       (if
+//│         (if (result i32)
+//│           (ref.test (ref i31)
+//│             (local.get $scrut))
+//│           (then
+//│             (i32.eq
+//│               (i31.get_s
+//│                 (ref.cast (ref i31)
+//│                   (local.get $scrut)))
+//│               (i32.const 1)))
+//│           (else
+//│             (i32.const 0)))
+//│         (then
+//│           (block $arm
+//│             (return
+//│               (ref.i31
+//│                 (i32.const -1))))))
+//│       (return
+//│         (ref.i31
+//│           (i32.const 1))))
+//│     (unreachable))
+//│   (func $entry (export "entry") (type $entry) (result (ref null any))
+//│     (call $sign
+//│       (ref.i31
+//│         (i32.const -5)))))
+//│ Wasm result:
+//│ = -1
+
+// A call of a module's function refers to the imported function with `ref.func`, which needs its declaration.
+import "../../../mlscript-compile/wasm/modules/Functions.mls"
+//│ Wasm result:
+//│ = {}
+
+:wasmOpt
+:wat
+Functions.answer()
+//│ Wat:
+//│ (module
+//│   (type $TypeInfoBase (sub (struct (field $tag@0 i32) (field $parent@1 (ref null $TypeInfoBase)))))
+//│   (type $Object (sub (struct (field $typeinfo@0 (mut (ref $TypeInfoBase))))))
+//│   (type $answer (func (result (ref null i31))))
+//│   (type $entry (func (result (ref null i31))))
+//│   (import "module2" "answer" (func $answer (type $answer)))
+//│   (func $entry (export "entry") (type $entry) (result (ref null i31))
+//│     (call_ref $answer
+//│       (ref.func $answer)))
+//│   (elem $answer declare func $answer))
+//│ Wasm result:
+//│ = 42
