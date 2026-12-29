@@ -179,12 +179,14 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using Erasu
     case WasmIntrinsic
     case DebugPrintStack
     case ScopeLocally
+    case JsNewTarget
   private lazy val specialBuiltinSymbols: Map[BlockMemberSymbol, SpecialBuiltin] =
     val blt = ctx.builtins
     Map(
       blt.js.bitand -> SpecialBuiltin.RuntimeIntrinsic("bitand"),
       blt.js.bitnot -> SpecialBuiltin.RuntimeIntrinsic("bitnot"),
       blt.js.bitor -> SpecialBuiltin.RuntimeIntrinsic("bitor"),
+      blt.js.newTarget -> SpecialBuiltin.JsNewTarget,
       blt.js.shl -> SpecialBuiltin.RuntimeIntrinsic("shl"),
       blt.js.try_catch -> SpecialBuiltin.RuntimeIntrinsic("try_catch"),
       blt.debug.printStack -> SpecialBuiltin.DebugPrintStack,
@@ -1531,6 +1533,10 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using Erasu
                     t.toLoc :: Nil,
                   source = Diagnostic.Source.Compilation)
             return conclude(State.runtimeSymbol.asSimpleRef.selSN("raisePrintStackEffect").withLocOf(baseF))
+          case S(SpecialBuiltin.JsNewTarget) => 
+            val tsym = ms.tsym.getOrElse:
+              lastWords(s"js intrinsic `${ms.nme}` has a missing `TermSymbol`")
+            return conclude(ms.asMemberRef(tsym))
           case S(SpecialBuiltin.ScopeLocally) => return
             // scope.locally only applies to the innermost call; extra args are applied on top
             if allArgs.length > 1 then

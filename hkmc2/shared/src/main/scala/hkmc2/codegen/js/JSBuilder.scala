@@ -482,6 +482,8 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
         val argsDoc = args.map(argument).mkDocument(", ")
         doc"${l.nme}(${argsDoc})"
       else errExpr(msg"Illegal arity for builtin symbol '${l.nme}'")
+    case Call(Value.MemberRef(sym, _), Nil :: Nil) if sym is Elaborator.ctx.builtins.js.newTarget =>
+      doc"new.target"
     
     case Call(s @ Select(_, Elaborator.ctx.builtins.BuiltInOpIdent(jsOp)), (lhs :: rhs :: Nil) :: Nil) =>
       val res = doc"${operand(lhs)} ${jsOp} ${operand(rhs)}"

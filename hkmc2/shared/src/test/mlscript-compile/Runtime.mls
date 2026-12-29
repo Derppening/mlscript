@@ -70,6 +70,10 @@ val bitnot = RuntimeJS.bitnot
 val bitor = RuntimeJS.bitor
 val shl = RuntimeJS.shl
 val try_catch = RuntimeJS.try_catch
+val mkRscTwin = RuntimeJS.mkRscTwin
+val newRsc = RuntimeJS.newRsc
+val rscMarker = RuntimeJS.symbols.rscMarker
+val rscTwin = RuntimeJS.symbols.rscTwin
 
 class EffectHandle(_reified: EffectSig) with
   val reified = _reified
@@ -100,6 +104,33 @@ abstract class Pattern[A, B] {
   fun unapplyStringPrefix(input: Str): MatchResult[Any]
   fun apply(input: A): B = if unapply(input) is MatchSuccess(output, _) then output
   fun lift: (A -> B) = => apply(_) // TODO: remove once the resolver automatically eta-expands things like `P.apply`
+}
+
+
+module Rsc {
+  val maxRefcount: Int = 0x3FFF_FFFF
+}
+
+// Base class for resource-capable classes.
+abstract class Rsc {
+  private mut val rc: Int =
+    let nt = js.newTarget()
+    if nt !== unsafe.undefined && nt!(rscMarker) === true then 1 else 0
+  fun __refcount: Int = this.rc
+  fun __refcount_incr(): () = this.__refcount_incr_by(1)
+  fun __refcount_incr_by(n: Int): () =
+    if n < 0 do
+      throw Error("Reference count increment must be non-negative")
+    if this.rc === 0 || n === 0 do return
+    if n > Rsc.maxRefcount - this.rc do
+      throw Error("Reference count overflow")
+    set this.rc += n
+  fun __refcount_decr(): () =
+    if this.rc === 0 do return
+    set this.rc -= 1
+    if this.rc === 0 do
+      this.finalize()
+  open fun finalize(): () = ()
 }
 
 // For pattern matching on tuples

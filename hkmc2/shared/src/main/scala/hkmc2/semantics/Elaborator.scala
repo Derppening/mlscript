@@ -489,6 +489,8 @@ object Elaborator:
         val shl = assumeObject("shl")
         val try_catch = assumeObject("try_catch")
         val plainField = assumeObject("plainField")
+        /** `new.target`, used to determine whether a constructor was invoked via `new` or `new rsc`. */
+        val newTarget = assumeObject("newTarget")
       object wasm extends VirtualModule(assumeBuiltinMod("wasm")):
         /** The nested modules of `wasm`, which group the instruction intrinsics by the family they emit, e.g.
           * `wasm.i32`.
@@ -765,6 +767,9 @@ object Elaborator:
       matchSuccessTrm: TermSymbol,
       matchFailureCls: ClassSymbol,
       matchFailureTrm: TermSymbol,
+      rscCls: ClassSymbol,
+      rscFinalize: TermSymbol,
+      rscRefcountDecr: TermSymbol,
       /** The interface of pattern objects (see `Pattern` in Runtime.mls), with its two matching methods. */
       patternCls: ClassSymbol,
       patternApply: TermSymbol,
@@ -807,6 +812,7 @@ object Elaborator:
       val tuple = modOrObj("Tuple")
       val str = modOrObj("StrOps")
       val strPat = modOrObj("StrPat")
+      val rsc = cls("Rsc")
       val pattern = cls("Pattern")
       RuntimeSymbols(
         artifact = artifact,
@@ -836,6 +842,9 @@ object Elaborator:
         matchSuccessTrm = term("MatchSuccess"),
         matchFailureCls = cls("MatchFailure"),
         matchFailureTrm = term("MatchFailure"),
+        rscCls = rsc,
+        rscFinalize = classMember(rsc, "finalize"),
+        rscRefcountDecr = classMember(rsc, "__refcount_decr"),
         patternCls = pattern,
         patternApply = classMember(pattern, "apply"),
         patternUnapply = classMember(pattern, "unapply"),
@@ -961,6 +970,9 @@ object Elaborator:
     def strPatMatchWholeSymbol: TermSymbol = runtimeSymbols.strPatMatchWhole
     def strPatParseWholeSymbol: TermSymbol = runtimeSymbols.strPatParseWhole
     def strPatParsePrefixSymbol: TermSymbol = runtimeSymbols.strPatParsePrefix
+    def rscClsSymbol: ClassSymbol = runtimeSymbols.rscCls
+    def rscFinalizeSymbol: TermSymbol = runtimeSymbols.rscFinalize
+    def rscRefcountDecrSymbol: TermSymbol = runtimeSymbols.rscRefcountDecr
     def matchSuccessClsSymbol: ClassSymbol = runtimeSymbols.matchSuccessCls
     def matchSuccessTrmSymbol: TermSymbol = runtimeSymbols.matchSuccessTrm
     def matchFailureClsSymbol: ClassSymbol = runtimeSymbols.matchFailureCls

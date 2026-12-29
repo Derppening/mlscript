@@ -497,6 +497,7 @@ declare module js {
     bitor(lhs, rhs)
     shl(value, shift)
   fun try_catch(computation, onError)
+  fun newTarget(): dyn
   object plainField
 }
 

@@ -17,7 +17,18 @@ const RuntimeJS = {
   },
   symbols: {
     definitionMetadata: Symbol.for("mlscript.definitionMetadata"),
-    prettyPrint: Symbol.for("mlscript.prettyPrint")
+    prettyPrint: Symbol.for("mlscript.prettyPrint"),
+    rscMarker: Symbol.for("mlscript.rscMarker"),
+    rscTwin: Symbol.for("mlscript.rscTwin")
+  },
+  mkRscTwin(cls) {
+    function T() {}
+    T.prototype = cls.prototype;
+    T[RuntimeJS.symbols.rscMarker] = true;
+    return T;
+  },
+  newRsc(cls, args) {
+    return Reflect.construct(cls, args, cls[RuntimeJS.symbols.rscTwin]);
   },
   short_and(lhs, rhs) {
     return lhs && rhs();
