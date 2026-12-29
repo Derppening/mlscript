@@ -39,3 +39,74 @@ rsc? public class PublicAfter()
   new PublicAfter().__refcount,
 ]
 //│ = [0, 0, 0, 0, 0, 0, 0, 0]
+
+
+// Valid `rsc?` inheritance hierarchies: subclassing another `rsc?` class and explicit `Runtime.Rsc`.
+
+import "../../mlscript-compile/Runtime.mls"
+
+rsc? class SubRsc() extends OpenBefore()
+rsc? class ExplicitRsc() extends Runtime.Rsc
+
+:expect [0, 0]
+[
+  new SubRsc().__refcount,
+  new ExplicitRsc().__refcount,
+]
+//│ = [0, 0]
+
+
+// Forward-declared `rsc?` parent resolution in Erasure (`:!js` because JS evaluates
+// `extends` eagerly at class definition time).
+
+:!js
+rsc? class ForwardSub() extends ForwardBase()
+open rsc? class ForwardBase()
+
+:!js
+:ge
+class ForwardMissing() extends ForwardBase2()
+open rsc? class ForwardBase2()
+//│ ╔══[COMPILATION ERROR] Class extending 'rsc?' class 'ForwardBase2' must also be declared 'rsc?'
+//│ ║  l.+1: 	class ForwardMissing() extends ForwardBase2()
+//│ ╙──      	                               ^^^^^^^^^^^^^^
+
+
+// Invalid resource-class hierarchies:
+// - `rsc?` classes cannot inherit from non-`rsc?` classes or external classes;
+// - Non-`rsc?` classes and objects cannot inherit from `rsc?` classes.
+
+open class PlainBase()
+
+:ge
+rsc? class BadExtPlain() extends PlainBase()
+//│ ╔══[COMPILATION ERROR] 'rsc?' class cannot inherit from non-rsc class 'PlainBase'
+//│ ║  l.+1: 	rsc? class BadExtPlain() extends PlainBase()
+//│ ║        	                                 ^^^^^^^^^^^
+//│ ╟── Class 'PlainBase' is defined here
+//│ ║  l.XX: 	open class PlainBase()
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^
+
+:ge
+rsc? class BadExtForeign() extends Object()
+//│ ╔══[COMPILATION ERROR] 'rsc?' class cannot inherit from external class 'Object'
+//│ ║  l.+1: 	rsc? class BadExtForeign() extends Object()
+//│ ╙──      	                                   ^^^^^^^^
+
+:ge
+class MissingRsc() extends OpenBefore()
+//│ ╔══[COMPILATION ERROR] Class extending 'rsc?' class 'OpenBefore' must also be declared 'rsc?'
+//│ ║  l.+1: 	class MissingRsc() extends OpenBefore()
+//│ ╙──      	                           ^^^^^^^^^^^^
+
+:ge
+class MissingRscDirect() extends Runtime.Rsc
+//│ ╔══[COMPILATION ERROR] Class extending 'rsc?' class 'Rsc' must also be declared 'rsc?'
+//│ ║  l.+1: 	class MissingRscDirect() extends Runtime.Rsc
+//│ ╙──      	                                 ^^^^^^^^^^^
+
+:ge
+object BadObj() extends OpenBefore()
+//│ ╔══[COMPILATION ERROR] Object cannot extend 'rsc?' class 'OpenBefore'
+//│ ║  l.+1: 	object BadObj() extends OpenBefore()
+//│ ╙──      	                        ^^^^^^^^^^^^

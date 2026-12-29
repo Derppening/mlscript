@@ -41,6 +41,11 @@ object Inheritance:
     case _: ModuleOrObjectDef => (cls.kind is syntax.Obj) && hasModifier(cls, Keyword.`open`)
     case _: PatternDef => false
   
+  /** Whether this class can be compiled as a `rsc` class. */
+  def isRscCapable(cls: BaseTypeSymbol)(using Elaborator.Ctx, Elaborator.State): Bool =
+    Elaborator.State.runtimeSymbolsInitialized &&
+      codegen.ErasedType.isSubtypeOf(cls, Elaborator.State.rscClsSymbol).contains(true)
+  
   /** Symbol states identify compilation units, including all blocks of a worksheet. Source
     * locations cannot establish this boundary: generated classes may have no source location,
     * and imported aliases must retain the defining class's unit rather than the alias's unit.
@@ -54,6 +59,41 @@ object Inheritance:
           (msg"${kind.capitalize} '${parent.sym.nme}' is defined here; declare it $modifiers to allow external subclasses" -> parent.toLoc) :: Nil,
         source = Diagnostic.Source.Compilation))
 
+  /** Validates that a `rsc`-capable class `child` can inherit from `parent`.
+    *
+    * The child and the parent must agree on whether they are `rsc`-capable; any other combination is an error.
+    */
+  def validateRscParent(
+    child: ClassLikeDef,
+    parent: ClassLikeDef,
+    site: Term.New,
+  )(using Elaborator.Ctx, Elaborator.State, Erasure, Raise): Unit =
+    val parentIsRsc = parent.sym.asClsOrMod.exists(isRscCapable)
+    val childHasRsc = hasModifier(child, Keyword.`rsc?`)
+    if childHasRsc && !parentIsRsc then
+      val kind = parent.kind.desc
+      raise:
+        if isExternal(parent) then
+          ErrorReport(
+            msg"'rsc?' class cannot inherit from external $kind '${parent.sym.nme}'" -> site.toLoc :: Nil,
+            source = Diagnostic.Source.Compilation)
+        else
+          ErrorReport(
+            msg"'rsc?' class cannot inherit from non-rsc $kind '${parent.sym.nme}'" -> site.toLoc ::
+            msg"${kind.capitalize} '${parent.sym.nme}' is defined here" -> parent.toLoc :: Nil,
+            source = Diagnostic.Source.Compilation)
+      return
+    if !childHasRsc && parentIsRsc then
+      raise:
+        ErrorReport(
+          (child match
+            case clsDefn: ClassDef =>
+              msg"Class extending 'rsc?' class '${parent.sym.nme}' must also be declared 'rsc?'"
+            case defn: (ModuleOrObjectDef | PatternDef) =>
+              msg"${child.kind.desc.capitalize} cannot extend 'rsc?' class '${parent.sym.nme}'"
+          ) -> site.toLoc :: Nil,
+          source = Diagnostic.Source.Compilation)
+  
   /** The member that all of `targets` denote, if there is one: the most specific definition that each of
     * them is, overrides, or derives from. An ancestor may itself be a target (one receiver overrides a
     * member, another inherits it). Discard less-specific common ancestors, so a chain of overrides is
