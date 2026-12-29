@@ -1,0 +1,10 @@
+:.
+
+
+// Resource-capable classes are rejected late in the Wasm backend (WatBuilder).
+
+:ge
+rsc? class Foo()
+//│ ╔══[COMPILATION ERROR] WebAssembly does not support 'rsc?' classes yet.
+//│ ║  l.+1: 	rsc? class Foo()
+//│ ╙──      	     ^^^^^^^^^^^

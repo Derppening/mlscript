@@ -616,6 +616,7 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
   private def isSupportedTopLevelClass(defn: ClsLikeDefn): Bool =
     hasStaticOwner(defn)
       && ((defn.k is syntax.Cls) || (defn.k is syntax.Obj))
+      && !Inheritance.isRscCapable(classSym(defn))
       && defn.companion.isEmpty
 
   /** Returns singleton metadata when `sym` denotes a registered singleton object. */
@@ -2549,6 +2550,15 @@ class WatBuilder(private val ctx: Ctx, linking: FileCompilation)(using TraceLogg
                   N
                 case clsLikeDefn: ClsLikeDefn =>
                   // Guard against unsupported features
+                  clsLikeDefn.isym match
+                    case sym: BaseTypeSymbol if Inheritance.isRscCapable(sym) =>
+                      break(S(errExpr(
+                        Ls(
+                          msg"WebAssembly does not support 'rsc?' classes yet." -> clsLikeDefn.sym.toLoc,
+                        ),
+                        extraInfo = S(defn.showAsTree),
+                      )))
+                    case _ =>
                   def errUnimplExpr(cond: Str): Nothing = break(S(errExpr(
                     Ls(
                       msg"WatBuilder::returningTerm for ClsLikeDefn(...) where `$cond` not implemented yet" ->
