@@ -400,7 +400,10 @@ class ParseRules(using State):
           case (body, _) => Open(body)}*)
     .map { case (kw, o) => o.mkLocWith(kw) }
     ,
-    modified(`abstract`, keepKw(`class`)(typeDeclBody(Cls)).map { case (kw, c) => c.mkLocWith(kw) }),
+    locally:
+      val clsAlt = keepKw(`class`)(typeDeclBody(Cls)).map { case (kw, c) => c.mkLocWith(kw) }
+      modified(`abstract`, clsAlt, modified(`rsc?`, clsAlt), modified(`rsc`, clsAlt))
+    ,
     Kw(`mut`, N)(ParseRule(s"'mut' keyword")(standaloneExprOrBlk*)) {
       case (kw, body) => Tree.Modified(kw, body)
     },

@@ -48,7 +48,7 @@ fun r4(x: rsc (C & D)) = x
 
 :ge
 rsc class E()
-//│ ╔══[COMPILATION ERROR] Resource modifiers apply to types, not to class definitions.
+//│ ╔══[COMPILATION ERROR] Use 'rsc?' rather than 'rsc' to declare a resource-capable class.
 //│ ║  l.+1: 	rsc class E()
 //│ ╙──      	^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
@@ -100,7 +100,7 @@ fun useT(x: T) = x
 
 :ge
 rsc data class F(x: Int)
-//│ ╔══[COMPILATION ERROR] Resource modifiers apply to types, not to class definitions.
+//│ ╔══[COMPILATION ERROR] Use 'rsc?' rather than 'rsc' to declare a resource-capable class.
 //│ ║  l.+1: 	rsc data class F(x: Int)
 //│ ╙──      	^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
@@ -113,7 +113,7 @@ rsc data class F(x: Int)
 
 :ge
 data rsc class G(x: Int)
-//│ ╔══[COMPILATION ERROR] Resource modifiers apply to types, not to class definitions.
+//│ ╔══[COMPILATION ERROR] Use 'rsc?' rather than 'rsc' to declare a resource-capable class.
 //│ ║  l.+1: 	data rsc class G(x: Int)
 //│ ╙──      	     ^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
@@ -357,3 +357,22 @@ type AD6 = Mo.{ Sm(Wrap[rsc C]) | Nn }
 fun ad8(x: AD6) = x
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define ad8⁰ as fun ad8¹(x: Unknown): ? { return x }; end
+
+
+// `rsc?` classes are rejected under legacy resolution.
+
+:e
+rsc? class LegacyRsc()
+//│ ╔══[COMPILATION ERROR] 'rsc?' classes are not supported under legacy resolution.
+//│ ║  l.+1: 	rsc? class LegacyRsc()
+//│ ╙──      	^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ @rsc? define LegacyRsc⁰ as class LegacyRsc² { constructor LegacyRsc¹ }; end
+
+:e
+rsc? open class LegacyOpenRsc()
+//│ ╔══[COMPILATION ERROR] 'rsc?' classes are not supported under legacy resolution.
+//│ ║  l.+1: 	rsc? open class LegacyOpenRsc()
+//│ ╙──      	^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ @rsc? @open define LegacyOpenRsc⁰ as class LegacyOpenRsc² { constructor LegacyOpenRsc¹ }; end

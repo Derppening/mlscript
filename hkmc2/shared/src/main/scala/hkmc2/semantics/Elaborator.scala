@@ -19,6 +19,7 @@ import Keyword.{`and`, `case`, `do`, `else`, `if`, `is`, `let`, `or`, `set`, `th
 import hkmc2.utils.Scope
 import SimpleSplit.*
 import ucs.{error, unapply}
+import hkmc2.syntax.Keyword.thenPrec
 
 
 object Elaborator:
@@ -3863,9 +3864,28 @@ extends Importer:
                 // Note: do NOT set sym.tsym for constructor(...) classes; they are not callable as functions.
                 S(ctsym)
               else N
+              val ext = annotations.collectFirst:
+                case annot @ Annot.Modifier(Keyword.`rsc?`) => annot
+              match
+                case N => newOf(td)
+                case S(mod) =>
+                  def reject(msg: Message): Opt[Term.New] =
+                    raise(ErrorReport(msg -> mod.toLoc :: Nil))
+                    newOf(td)
+                  if !newResolution then
+                    reject(msg"'rsc?' classes are not supported under legacy resolution.")
+                  else if Inheritance.hasModifier(annotations, Keyword.declare) then
+                    reject(msg"'declare'-ed classes cannot be annotated with 'rsc?'.")
+                  else if !State.runtimeSymbolsInitialized then
+                    reject(msg"'rsc?' classes cannot be declared before Runtime is initialized.")
+                  else if td.`extension`.isDefined then 
+                    // Due to single inheritance, keep the existing superclass if the class already extends one.
+                    // The superclass must also be `rsc?` - this is validated by `Erasure`.
+                    newOf(td)
+                  else parentOf(S(Tree.Trm(runtimeMemberRef(State.rscClsSymbol))))
               val cd =
                 val (bod, c) = mkBody(auxCtorPss)
-                ClassDef(owner, Cls, clsSym, sym, tsym, tps, pss, newOf(td), ObjBody(bod), annotations, comp,
+                ClassDef(owner, Cls, clsSym, sym, tsym, tps, pss, ext, ObjBody(bod), annotations, comp,
                   auxCtorParams = auxCtorPss, ctorAnnotations = ctorAnnotations)(statementLoc, headerLoc, ctorLoc)
               clsSym.defn = S(cd)
               cd
@@ -3877,9 +3897,14 @@ extends Importer:
           case PatternDef(matchedType = S(declaration)) => defn :: declaration :: acc
           case _ => defn :: acc
         go(sts, Nil, defns)(N)
-      // * `Tree.desugared` lifts a resource modifier written on a definition to an annotation. It is rejected here,
-      // * where the definition is known, and dropped, keeping the definition.
-      case Annotated(kw @ Keywrd(_: Keyword.RscLike), target @ PossiblyAnnotated(_, d: TypeOrTermDef)) :: sts =>
+      // * `Tree.desugared` lifts a resource modifier written on a definition to an annotation.
+      // * `rsc?` on a class accumulates into `annotations` so `case Cls =>` can validate it alongside
+      // * other modifiers regardless of order; all other resource modifiers on definitions are rejected here.
+      case Annotated(kw @ Keywrd(Keyword.`rsc`), target @ PossiblyAnnotated(_, d: TypeDef)) :: sts if d.k is Cls =>
+        raise(ErrorReport(msg"Use 'rsc?' rather than 'rsc' to declare a resource-capable class." -> kw.toLoc :: Nil))
+        go(target :: sts, annotations, acc)(statementLoc)
+      case Annotated(kw @ Keywrd(_: Keyword.RscLike), target @ PossiblyAnnotated(_, d: TypeOrTermDef)) :: sts
+          if !((kw.kw is Keyword.`rsc?`) && (d.k is Cls)) =>
         raise(ErrorReport(msg"Resource modifiers apply to types, not to ${d.k.desc} definitions." -> kw.toLoc :: Nil))
         go(target :: sts, annotations, acc)(statementLoc)
       case Annotated(annotation, target) :: sts =>

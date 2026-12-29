@@ -1,0 +1,41 @@
+:.
+
+
+// Basic `rsc? class` desugars to extending `Runtime.Rsc`.
+
+rsc? class Foo()
+
+:expect 0
+new Foo().__refcount
+//│ = 0
+
+
+// `rsc?` is accepted in any order with `open`, `abstract`, `data`, `private`, `public`.
+
+open rsc? class OpenBefore()
+rsc? open class OpenAfter()
+
+abstract rsc? class AbstractBefore()
+rsc? abstract class AbstractAfter()
+
+data rsc? class DataBefore(x: Int)
+rsc? data class DataAfter(x: Int)
+
+private rsc? class PrivateBefore()
+rsc? private class PrivateAfter()
+
+public rsc? class PublicBefore()
+rsc? public class PublicAfter()
+
+:expect [0, 0, 0, 0, 0, 0, 0, 0]
+[
+  new OpenBefore().__refcount,
+  new OpenAfter().__refcount,
+  new DataBefore(1).__refcount,
+  new DataAfter(2).__refcount,
+  new PrivateBefore().__refcount,
+  new PrivateAfter().__refcount,
+  new PublicBefore().__refcount,
+  new PublicAfter().__refcount,
+]
+//│ = [0, 0, 0, 0, 0, 0, 0, 0]

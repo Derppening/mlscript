@@ -1357,7 +1357,7 @@ sealed abstract class ClassDef extends ClassLikeDef:
   def privateCtor: Opt[Annot.Modifier] = ctorAnnotations.collectFirst:
     case mod @ Annot.Modifier(Keyword.`private`) => mod
   override def extraAnnotations(using Ctx): Ls[Annot] = super.extraAnnotations.filter:
-    case Annot.Modifier(Keyword.`data`) => false
+    case Annot.Modifier(Keyword.`data` | Keyword.`rsc?`) => false
     case _ => true
 
 object ClassDef:
