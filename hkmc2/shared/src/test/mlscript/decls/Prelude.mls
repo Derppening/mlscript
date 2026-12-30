@@ -16,6 +16,7 @@ declare module Object {
   fun entries(target): Array[[Str, Any]]
   fun getOwnPropertyDescriptor(target, key): Object | ()
   fun getOwnPropertyDescriptors(target): Object
+  fun isFrozen(value: rsc? Any): Bool
   fun
     create(prototype, properties?)
     freeze(value)

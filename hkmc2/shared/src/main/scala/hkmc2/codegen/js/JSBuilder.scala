@@ -538,11 +538,17 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       // * `resultQual` parenthesizes a literal receiver, notably a negative number such as `-1`,
       // * which would otherwise bind more loosely than the following bracket.
       case DynSelectKind.Member(_) | DynSelectKind.Unknown => doc"${resultQual(qual)}[${result(fld)}]"
-    // * TODO: handle `rsc`
     case inst @ Instantiate(cls, argss) =>
-      val calls = argss.foldLeft(resultInst(cls)): (acc, args) =>
-        doc"${acc}(${args.map(argument).mkDocument(", ")})"
-      val inner = doc"new $calls"
+      val inner =
+        if inst.rsc then
+          assert(argss.sizeCompare(1) <= 0,
+            s"JSBuilder: expected at most one argument list for rsc instantiation after flattening")
+          val args = argss.headOption.getOrElse(Nil)
+          doc"$runtimeVar.newRsc(${result(cls)}, [${args.map(argument).mkDocument(", ")}])"
+        else
+          val calls = argss.foldLeft(resultInst(cls)): (acc, args) =>
+            doc"${acc}(${args.map(argument).mkDocument(", ")})"
+          doc"new $calls"
       if inst.mut then inner else doc"$freeze(${inner})"
     case Tuple(mut, es) if es.isEmpty => if mut then "[]" else doc"$freeze([])"
     case tuple @ Tuple(mut, es) =>
@@ -937,7 +943,14 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
                       }.mkDocument(", ")}]"
                     else doc""
                   }];"""
-              }
+                } :: {
+                  isym match
+                  case clsSym: ClassSymbol
+                      if !Inheritance.hasModifier(clsDef.annotations, syntax.Keyword.`abstract`)
+                      && Inheritance.isRscCapable(clsSym) =>
+                    doc" # static [$runtimeVar.rscTwin] = $runtimeVar.mkRscTwin(this);"
+                  case _ => doc""
+                }
             
             if isSingleton then
               ownr match

@@ -1,0 +1,219 @@
+:.
+
+
+import "../../mlscript-compile/Runtime.mls"
+
+
+// Reference counting lifecycle: `new` starts at 0 (incr/decr are no-ops, `finalize`
+// never runs); `new rsc` starts at 1, runs `finalize()` on 1 -> 0 with `this.__refcount === 0`,
+// and ignores further incr/decr afterward.
+
+let finalized = mut []
+//│ finalized = []
+
+rsc? class Tracked(val id: Int) {
+  override fun finalize() =
+    finalized.push(this.id)
+    finalized.push(this.__refcount)
+    ()
+}
+
+let nonRsc = new Tracked(1)
+nonRsc.__refcount_incr()
+nonRsc.__refcount_incr_by(5)
+nonRsc.__refcount_decr()
+//│ nonRsc = Tracked(1)
+
+:expect [0, []]
+[nonRsc.__refcount, finalized]
+//│ = [0, []]
+
+val r: rsc Tracked = new rsc Tracked(2)
+let c0 = r.__refcount
+r.__refcount_incr()
+let c1 = r.__refcount
+r.__refcount_incr_by(3)
+let c2 = r.__refcount
+r.__refcount_incr_by(0)
+let c3 = r.__refcount
+r.__refcount_decr()
+let c4 = r.__refcount
+r.__refcount_decr()
+r.__refcount_decr()
+r.__refcount_decr()
+let c5 = r.__refcount
+r.__refcount_decr()
+let c6 = r.__refcount
+r.__refcount_incr()
+r.__refcount_decr()
+let c7 = r.__refcount
+//│ c0 = 1
+//│ c1 = 2
+//│ c2 = 5
+//│ c3 = 5
+//│ c4 = 4
+//│ c5 = 1
+//│ c6 = 0
+//│ c7 = 0
+//│ r = Tracked(2)
+
+:expect [[1, 2, 5, 5, 4, 1, 0, 0], [2, 0]]
+[[c0, c1, c2, c3, c4, c5, c6, c7], finalized]
+//│ = [[1, 2, 5, 5, 4, 1, 0, 0], [2, 0]]
+
+
+// Constructor bodies observe count 1 under `new rsc` (and 0 under `new`),
+// across both base and subclass `super(...)` chains, and increments during
+// construction are preserved.
+
+let ctorLog = mut []
+//│ ctorLog = []
+
+open rsc? class CtorBase() {
+  ctorLog.push(this.__refcount)
+}
+
+rsc? class CtorSub() extends CtorBase() {
+  ctorLog.push(this.__refcount)
+  this.__refcount_incr()
+  ctorLog.push(this.__refcount)
+}
+
+let plainSub = new CtorSub()
+val rscSub: rsc CtorSub = new rsc CtorSub()
+//│ plainSub = CtorSub()
+//│ rscSub = CtorSub()
+
+:expect [[0, 0, 0, 1, 1, 2], 0, 2]
+[ctorLog, plainSub.__refcount, rscSub.__refcount]
+//│ = [[0, 0, 0, 1, 1, 2], 0, 2]
+
+
+// Abstract `rsc?` base + concrete subclass, bare class, multi-parameter-list class,
+// and eager spread arguments.
+
+abstract rsc? class AbsBase(val a: Int)
+
+rsc? class ConcreteSub(a: Int, val b: Int) extends AbsBase(a)
+
+rsc? class BareRsc {
+  val tag = "bare"
+}
+
+rsc? class CurriedRsc(val x: Int)(val y: Int)
+
+val cs: rsc ConcreteSub = new rsc ConcreteSub(10, 20)
+val bare: rsc BareRsc = new rsc BareRsc
+val curried: rsc CurriedRsc = new rsc CurriedRsc(3)(4)
+let args = [7, 8]
+val spread: rsc ConcreteSub = new rsc ConcreteSub(...args)
+//│ args = [7, 8]
+//│ bare = BareRsc { tag: "bare" }
+//│ cs = ConcreteSub(_, 20)
+//│ curried = CurriedRsc(3)
+//│ spread = ConcreteSub(_, 8)
+
+fun checkSub(x: rsc? Any) = [x is ConcreteSub, x is AbsBase]
+
+:expect [1, [true, true], 10, 20, 1, "bare", 1, 3, 4, 1, 7, 8]
+[
+  cs.__refcount,
+  checkSub(cs),
+  cs.a,
+  cs.b,
+  bare.__refcount,
+  bare.tag,
+  curried.__refcount,
+  curried.x,
+  curried.y,
+  spread.__refcount,
+  spread.a,
+  spread.b,
+]
+//│ = [1, [true, true], 10, 20, 1, "bare", 1, 3, 4, 1, 7, 8]
+
+
+// Error boundaries: negative increment and overflow past `Runtime.Rsc.maxRefcount`.
+
+rsc? class Simple()
+
+val bounded: rsc Simple = new rsc Simple()
+bounded.__refcount_incr_by(Runtime.Rsc.maxRefcount - 1)
+//│ bounded = Simple()
+
+:expect 1073741823
+bounded.__refcount
+//│ = 1073741823
+
+:re
+bounded.__refcount_incr()
+//│ ═══[RUNTIME ERROR] Error: Reference count overflow
+
+:expect 1073741823
+bounded.__refcount
+//│ = 1073741823
+
+:re
+bounded.__refcount_incr_by(-1)
+//│ ═══[RUNTIME ERROR] Error: Reference count increment must be non-negative
+
+
+// `Object.freeze`: immutable `new rsc` is frozen while `#rc` still updates;
+// `new mut rsc` is mutable for both fields and `#rc`.
+
+rsc? class MutCell(mut val value: Int)
+
+val frozenCell: rsc MutCell = new rsc MutCell(1)
+frozenCell.__refcount_incr()
+frozenCell.__refcount_decr()
+//│ frozenCell = MutCell(1)
+
+val mutCell: rsc MutCell = new mut rsc MutCell(1)
+set mutCell.value = 42
+mutCell.__refcount_incr()
+//│ mutCell = MutCell(42)
+
+:expect [true, 1, false, 42, 2]
+[
+  Object.isFrozen(frozenCell),
+  frozenCell.__refcount,
+  Object.isFrozen(mutCell),
+  mutCell.value,
+  mutCell.__refcount,
+]
+//│ = [true, 1, false, 42, 2]
+
+
+// Interactions with `:lift`, `Predef.equals`, `constructor` identity, and `Rendering`.
+
+:lift
+fun makeLifted(offset: Int) =
+  rsc? class Lifted(val x: Int) {
+    fun total = this.x + offset
+  }
+  let a = new Lifted(5)
+  val b: rsc Lifted = new rsc Lifted(5)
+  [a.__refcount, b.__refcount, a.total, b.total]
+
+:expect [0, 1, 15, 15]
+makeLifted(10)
+//│ = [0, 1, 15, 15]
+
+data rsc? class Point(x: Int, y: Int)
+
+let p1 = new Point(1, 2)
+val p2: rsc Point = new rsc Point(1, 2)
+//│ p1 = Point(1, 2)
+//│ p2 = Point(1, 2)
+
+fun isPoint(x: rsc? Any) = x is Point
+
+:expect [true, true, true, "Point(1, 2)", "Point(1, 2)"]
+[
+  p1 == p2,
+  p1!constructor === p2!constructor,
+  isPoint(p2),
+  p1.toString(),
+  p2.toString(),
+]
+//│ = [true, true, true, "Point(1, 2)", "Point(1, 2)"]
