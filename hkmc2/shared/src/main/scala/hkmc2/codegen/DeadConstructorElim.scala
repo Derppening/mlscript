@@ -129,6 +129,7 @@ class DeadConstructorElimSolver(val constraintSolver: FlowConstraintSolver, trac
     
     def isRemovable(ctorSite: Result): Bool = ctorSite match
       case _: Tuple => true
+      case inst: Instantiate if inst.rsc => false
       case CtorProducer(cls: ClassSymbol, _, _) => ConstructorElision.isHarmless(cls)
       case _ => false
     
