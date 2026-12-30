@@ -6,10 +6,15 @@
 //│ import "..." as Predef; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
-class C()
+rsc? class C()
 class D()
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define C⁰ as class C² { constructor C¹ }; define D⁰ as class D² { constructor D¹ }; end
+//│ @rsc?
+//│ define C⁰ as class C² extends runtime⁰.Rsc⁰ {
+//│   constructor C¹
+//│ };
+//│ define D⁰ as class D² { constructor D¹ };
+//│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 
@@ -306,10 +311,10 @@ fun newRefined() = new rsc Q with {}
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :js
-class R()
+rsc? class R()
 new rsc R()
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define R⁰ as class R² { constructor R¹ }; return new rsc R²()
+//│ @rsc? define R⁰ as class R² extends runtime⁰.Rsc⁰ { constructor R¹ }; return new rsc R²()
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = R()
 
@@ -434,11 +439,12 @@ fun newMaybeOverRsc() = rsc? (new rsc C())
 // Any class can be instantiated with `new rsc`, so `this` is `rsc?`: it takes a checked
 // cast into a resource or a plain slot, and none into an `rsc?` one.
 
-class Sub() extends C() with
+rsc? class Sub() extends C() with
   fun intoRsc() = useRsc(this)
   fun intoMaybe() = useMaybe(this)
   fun intoPlain() = h(this)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ @rsc?
 //│ define Sub⁰ as class Sub² extends C² {
 //│   constructor Sub¹
 //│   method intoRsc⁰ = fun intoRsc¹(): C² {
@@ -1046,7 +1052,7 @@ fun isMaybe(x) = if x is rsc? C then 1 else 0
 // A match reads a resource scrutinee without consuming a source slot: a parameter is matched
 // in place, and any other scrutinee is bound once to a compiler temporary.
 
-class Cell(val v: Int)
+rsc? class Cell(val v: Int)
 fun mkCell(): rsc Cell = new rsc Cell(1)
 fun idRsc[T](x: rsc T): rsc T = x
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
@@ -1056,9 +1062,10 @@ fun idRsc[T](x: rsc T): rsc T = x
 //│ define idRsc⁰ as fun idRsc¹(x: rsc Unknown): rsc Unknown {
 //│   return x
 //│ };
-//│ define Cell¹ as class Cell⁰ {
+//│ @rsc?
+//│ define Cell¹ as class Cell⁰ extends runtime⁰.Rsc⁰ {
 //│   val v²: Int⁰;
-//│   constructor Cell²(v: Int⁰) { define v² as val v³: Int⁰ = v; end }
+//│   constructor Cell²(v: Int⁰) { do super⁰(); end; define v² as val v³: Int⁰ = v; end }
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————

@@ -2,7 +2,7 @@
 :js
 
 
-class C() with
+rsc? class C() with
   val foo = 1
 
 
@@ -93,16 +93,28 @@ class D1 extends rsc C()
 //│ ╔══[COMPILATION ERROR] A parent class takes no instantiation modifiers.
 //│ ║  l.+1: 	class D1 extends rsc C()
 //│ ╙──      	                 ^^^
+//│ ╔══[COMPILATION ERROR] Class extending 'rsc?' class 'C' must also be declared 'rsc?'
+//│ ║  l.+1: 	class D1 extends rsc C()
+//│ ╙──      	                     ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 class D2 extends mut C()
 //│ ╔══[COMPILATION ERROR] A parent class takes no instantiation modifiers.
 //│ ║  l.+1: 	class D2 extends mut C()
 //│ ╙──      	                 ^^^
+//│ ╔══[COMPILATION ERROR] Class extending 'rsc?' class 'C' must also be declared 'rsc?'
+//│ ║  l.+1: 	class D2 extends mut C()
+//│ ╙──      	                     ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :e
 class D3 extends rsc? C()
 //│ ╔══[COMPILATION ERROR] A parent class takes no instantiation modifiers.
 //│ ║  l.+1: 	class D3 extends rsc? C()
 //│ ╙──      	                 ^^^^
+//│ ╔══[COMPILATION ERROR] Class extending 'rsc?' class 'C' must also be declared 'rsc?'
+//│ ║  l.+1: 	class D3 extends rsc? C()
+//│ ╙──      	                      ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 

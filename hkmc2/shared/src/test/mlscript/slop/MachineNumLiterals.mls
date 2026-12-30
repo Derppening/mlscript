@@ -530,7 +530,7 @@ isAnswerInt(42)
 
 
 // A resource object has a reference representation. Identity comparison accepts it on either side.
-class Cell()
+rsc? class Cell()
 fun sameCell(x: rsc Cell, y: rsc Cell): Bool = x === y
 
 :expect false

@@ -5,7 +5,7 @@
 :siret
 
 // Resource modifiers affect erasure while preserving the nominal interface used by resolution.
-class Cell(val value: Int)
+rsc? class Cell(val value: Int)
 type ResourceCell = rsc Cell
 type MixedCell = ResourceCell | Cell
 fun read(cell: rsc Cell): Int = cell.value
@@ -29,9 +29,15 @@ fun allocate(): ResourceCell = new rsc Cell(7)
 //│ define allocate⁰ as fun allocate¹(): rsc Cell⁰ {
 //│   return new rsc Cell⁰(7)
 //│ };
-//│ define Cell¹ as class Cell⁰ {
+//│ @rsc?
+//│ define Cell¹ as class Cell⁰ extends runtime⁰.Rsc⁰ {
 //│   val value¹: Int⁰;
-//│   constructor Cell²(value: Int⁰) { define value¹ as val value⁰: Int⁰ = value; end }
+//│   constructor Cell²(value: Int⁰) {
+//│     do super⁰();
+//│     end;
+//│     define value¹ as val value⁰: Int⁰ = value;
+//│     end
+//│   }
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -165,7 +171,7 @@ fun rest(...values: rsc? Array[Cell]) = values
 // A generic identity must opt in to pass a resource through both its argument and its result.
 :js
 :expect 14
-class GenericCell(val value: Int)
+rsc? class GenericCell(val value: Int)
 fun identity[A](value: rsc? A): rsc? A = value
 fun resourceIdentity[A](value: rsc A): rsc A = value
 fun readGeneric(cell: rsc GenericCell): Int = cell.value
@@ -182,9 +188,12 @@ readGeneric(identity[GenericCell](new rsc GenericCell(7))) +
 //│ define readGeneric⁰ as fun readGeneric¹(cell: rsc GenericCell⁰): Int⁰ {
 //│   return cell.value²
 //│ };
-//│ define GenericCell¹ as class GenericCell⁰ {
+//│ @rsc?
+//│ define GenericCell¹ as class GenericCell⁰ extends runtime⁰.Rsc⁰ {
 //│   val value³: Int⁰;
 //│   constructor GenericCell²(value: Int⁰) {
+//│     do super⁰();
+//│     end;
 //│     define value³ as val value²: Int⁰ = value;
 //│     end
 //│   }

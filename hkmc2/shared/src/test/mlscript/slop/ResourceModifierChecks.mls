@@ -1089,7 +1089,7 @@ fun primitiveIntersection(x: rsc (Int32 & Int32)): Int32 = x
 
 // Untyped parameters retain the inferred class, including its members.
 :expect 12
-class Cell(val value: Int)
+rsc? class Cell(val value: Int)
 private fun inspect(rsc cell): Int = cell.value
 private fun inspectEither(rsc? cell): Int = cell.value
 inspect(new rsc Cell(3)) + inspectEither(new rsc Cell(4)) + inspectEither(new Cell(5))
@@ -1103,9 +1103,12 @@ inspect(new rsc Cell(3)) + inspectEither(new rsc Cell(4)) + inspectEither(new Ce
 //│ define inspectEither⁰ as fun inspectEither¹(cell: rsc? Cell⁰): Int⁰ {
 //│   return cell.value⁸
 //│ };
-//│ define Cell¹ as class Cell⁰ {
+//│ @rsc?
+//│ define Cell¹ as class Cell⁰ extends runtime⁰.Rsc⁰ {
 //│   val value⁹: Int⁰;
 //│   constructor Cell²(value: Int⁰) {
+//│     do super⁰();
+//│     end;
 //│     define value⁹ as val value⁸: Int⁰ = value;
 //│     end
 //│   }

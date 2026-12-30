@@ -903,10 +903,11 @@ fun ftcCopy(x, y, k) = if
 
 // Both a hand-written matcher and a generated matcher can inspect a resource input.
 :expect [true, true, false]
-fun matchResource(x: rsc Below) = [
+rsc? class RscBox(val value: Int)
+fun matchResource(x: rsc RscBox) = [
   Anything.unapply(x) is Runtime.MatchSuccess
   Zero.unapply(x) is Runtime.MatchFailure
   x is Twice(Zero)
 ]
-matchResource(new rsc Below(5))
+matchResource(new rsc RscBox(5))
 //│ = [true, true, false]

@@ -402,6 +402,15 @@ final class Erasure(root: Statement, report: Raise)(using Config, Ctx, State):
         raise(ErrorReport(
           msg"Cannot instantiate abstract class '${cls.sym.nme}'" -> term.toLoc ::
             (msg"Abstract class defined here" -> cls.toLoc) :: Nil, source = Diagnostic.Source.Compilation))
+    def checkRscConstruction(term: Term, cls: ClassLikeDef): Unit =
+      if !cls.sym.asClsOrMod.exists(Inheritance.isRscCapable) then
+        val kind = cls.sym.describeKind
+        val notes =
+          if Inheritance.isExternal(cls) then Nil
+          else (msg"${kind.capitalize} '${cls.sym.nme}' is defined here" -> cls.toLoc) :: Nil
+        raise(ErrorReport(
+          msg"Cannot instantiate non-rsc $kind '${cls.sym.nme}' as a resource" -> term.toLoc :: notes,
+          source = Diagnostic.Source.Compilation))
     def members(cls: ClassLikeDef, visiting: Set[Identity[ClassLikeDef]]): Map[ImplementationKey, TermSymbol] =
       effectiveMembers.getOrElseUpdate(Identity(cls),
         if visiting(Identity(cls)) then
@@ -451,6 +460,13 @@ final class Erasure(root: Statement, report: Raise)(using Config, Ctx, State):
           source = Diagnostic.Source.Compilation))
       case nw: New if nw.rft.isEmpty && !parentConstructions(Identity(nw)) =>
         parentClass(nw).collect { case cls: ClassDef => cls }.foreach(checkConstruction(nw, _))
+      case Annotated(Annot.Resource(S(true)), inst @ (_: New | Mut(_: New))) =>
+        val nw = inst match
+          case nw: New => nw
+          case Mut(nw: New) => nw
+          case _ => die
+        if !parentConstructions(Identity(nw)) then
+          parentClasses(nw).foreach(checkRscConstruction(nw, _))
       case app: App if !parentConstructions(Identity(app)) =>
         // Constructor functions can flow through variables and parameters; their call shapes
         // retain the declaration even when the callee has no single resolved symbol.

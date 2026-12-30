@@ -16,7 +16,7 @@ staged module ResourceStage with
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :ge
-class Cell()
+rsc? class Cell()
 staged module ResourceAllocation with
   fun make(): rsc Cell = new rsc Cell()
 //│ ╔══[COMPILATION ERROR] Resource instantiation not supported in staged module.

@@ -110,3 +110,61 @@ object BadObj() extends OpenBefore()
 //│ ╔══[COMPILATION ERROR] Object cannot extend 'rsc?' class 'OpenBefore'
 //│ ║  l.+1: 	object BadObj() extends OpenBefore()
 //│ ╙──      	                        ^^^^^^^^^^^^
+
+
+// `new rsc` and `new mut rsc` require a resource-capable class.
+
+new rsc Foo()
+new mut rsc SubRsc()
+
+:ge
+new rsc PlainBase()
+//│ ╔══[COMPILATION ERROR] Cannot instantiate non-rsc class 'PlainBase' as a resource
+//│ ║  l.+1: 	new rsc PlainBase()
+//│ ║        	^^^^^^^^^^^^^^^^^^^
+//│ ╟── Class 'PlainBase' is defined here
+//│ ║  l.XX: 	open class PlainBase()
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^
+
+:ge
+new mut rsc PlainBase()
+//│ ╔══[COMPILATION ERROR] Cannot instantiate non-rsc class 'PlainBase' as a resource
+//│ ║  l.+1: 	new mut rsc PlainBase()
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── Class 'PlainBase' is defined here
+//│ ║  l.XX: 	open class PlainBase()
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^
+
+object PlainObj
+
+:ge
+new rsc PlainObj()
+//│ ╔══[COMPILATION ERROR] Resolution error in object instantiation
+//│ ║  l.+1: 	new rsc PlainObj()
+//│ ║        	^^^^^^^^^^^^^^^^^^
+//│ ╟── Object 'PlainObj' is not declared 'open', so it cannot be instantiated.
+//│ ║  l.XX: 	object PlainObj
+//│ ╙──      	^^^^^^^^^^^^^^^
+//│ ╔══[COMPILATION ERROR] Cannot instantiate non-rsc object 'PlainObj' as a resource
+//│ ║  l.+1: 	new rsc PlainObj()
+//│ ║        	^^^^^^^^^^^^^^^^^^
+//│ ╟── Object 'PlainObj' is defined here
+//│ ║  l.XX: 	object PlainObj
+//│ ╙──      	^^^^^^^^^^^^^^^
+
+:ge
+new rsc Int()
+//│ ╔══[COMPILATION ERROR] Cannot instantiate non-rsc class 'Int' as a resource
+//│ ║  l.+1: 	new rsc Int()
+//│ ╙──      	^^^^^^^^^^^^^
+
+:ge
+fun mkDynamic(c: Bool) =
+  let cls = if c then Foo else PlainBase
+  new rsc cls()
+//│ ╔══[COMPILATION ERROR] Cannot instantiate non-rsc class 'PlainBase' as a resource
+//│ ║  l.+3: 	  new rsc cls()
+//│ ║        	  ^^^^^^^^^^^^^
+//│ ╟── Class 'PlainBase' is defined here
+//│ ║  l.XX: 	open class PlainBase()
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^
