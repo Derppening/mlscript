@@ -42,9 +42,9 @@ object Inheritance:
     case _: PatternDef => false
   
   /** Whether this class can be compiled as a `rsc` class. */
-  def isRscCapable(cls: BaseTypeSymbol)(using Elaborator.Ctx, Elaborator.State): Bool =
+  def isRscCapable(cls: BaseTypeSymbol)(using Elaborator.State): Bool =
     Elaborator.State.runtimeSymbolsInitialized &&
-      codegen.ErasedType.isSubtypeOf(cls, Elaborator.State.rscClsSymbol).contains(true)
+      codegen.ErasedType.ancestorChain(cls).hasAncestor(Elaborator.State.rscClsSymbol).contains(true)
   
   /** Symbol states identify compilation units, including all blocks of a worksheet. Source
     * locations cannot establish this boundary: generated classes may have no source location,

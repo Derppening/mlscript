@@ -1307,8 +1307,8 @@ class Box(content: Int) with
     peek()
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let peek;
-//│ define peek as fun peek⁰(Box: rsc? Box⁰): Box⁰ {
-//│   return (Box as! Box⁰)
+//│ define peek as fun peek⁰(Box: Box⁰): Box⁰ {
+//│   return Box
 //│ };
 //│ define Box¹ as class Box⁰ {
 //│   private val content⁰: Int⁰;

@@ -239,7 +239,7 @@ object ErasedType:
     *
     * Note that this does not include implicit supertypes (`Object` and `Anything`).
     */
-  private case class AncestorChain(ancestors: Ls[TypeSymbol], complete: Bool):
+  case class AncestorChain(ancestors: Ls[TypeSymbol], complete: Bool):
     /** Whether `sym` is on this chain, or `N` when the chain ran out of information before deciding. */
     def hasAncestor(sym: TypeSymbol): Opt[Bool] =
       if ancestors.exists(_ is sym) then S(true)
@@ -247,7 +247,7 @@ object ErasedType:
       else N
 
   /** Walks the parent chain of `sym`. See [[AncestorChain]]. */
-  private def ancestorChain(sym: TypeSymbol)(using Ctx, State): AncestorChain =
+  def ancestorChain(sym: TypeSymbol)(using State): AncestorChain =
     @tailrec
     def loop(cur: TypeSymbol, seen: Set[TypeSymbol], acc: Ls[TypeSymbol]): AncestorChain =
       if seen(cur) then AncestorChain(acc.reverse, complete = false)

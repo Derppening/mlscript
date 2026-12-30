@@ -1290,8 +1290,11 @@ sealed abstract class Result extends Located:
       // Only an ill-formed program can refer to a type alias as a value. An unresolved
       // selection (dynamic field access) has no member declaration to supply a type.
       case S(_: TypeAliasSymbol) | N => N
-    // * Any class can be instantiated with `new rsc`, so its `this` is `rsc?`; a module or object is never a resource.
-    case Value.This(cls: ClassSymbol) => S(ErasedType.ValueLike(rsc = N, cls))
+    // * Only resource-capable classes can be instantiated with `new rsc`, so its `this` is `rsc?`; otherwise it is
+    // * never a resource.
+    case Value.This(cls: ClassSymbol) =>
+      val rsc = if Inheritance.isRscCapable(cls)(using cls.getState) then N else S(false)
+      S(ErasedType.ValueLike(rsc, cls))
     case Value.This(mod: ModuleOrObjectSymbol) => mod.erasedType
     // A pattern receiver is its singleton. The host supplies the dynamic global receiver.
     // * Neither is a resource.

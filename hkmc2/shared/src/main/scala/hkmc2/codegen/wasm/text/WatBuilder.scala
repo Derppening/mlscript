@@ -95,8 +95,10 @@ extension (sym: WasmSlotSymbol)
     summon[Ctx].elabCtx.givenIn:
       sym match
         case l: LocalVarSymbol => l.erasedType.flatMap(_.wasmType).getOrElse(RefType.anyref)
-        // * Any class can be instantiated with `new rsc`, so its `this` is `rsc?`.
-        case cls: ClassSymbol => CanonicalErasedValueType(rsc = N, cls).wasmType.getOrElse(RefType.anyref)
+        // * Only resource-capable classes can be instantiated with `new rsc`, so its `this` is `rsc?`.
+        case cls: ClassSymbol =>
+          val rsc = if Inheritance.isRscCapable(cls) then N else S(false)
+          CanonicalErasedValueType(rsc, cls).wasmType.getOrElse(RefType.anyref)
         case mod: ModuleOrObjectSymbol => mod.erasedType.flatMap(_.wasmType).getOrElse(RefType.anyref)
         case _: (PatternSymbol | TopLevelSymbol | BlockMemberSymbol) => RefType.anyref
 

@@ -221,23 +221,27 @@ fun newRefinedOutside() = rsc (new Q with {})
 //│ end
 
 
-// Any class can be instantiated with `new rsc`, so `this` is `rsc?`: it takes a checked
-// cast into a resource or a plain slot, and none into an `rsc?` one.
+// Under legacy resolution classes cannot be `rsc?`, so `this` is non-resource: it fits plain
+// and `rsc?` slots without a cast, and is rejected in an `rsc` slot.
 
+:ge
 class Sub() extends C() with
   fun intoRsc() = useRsc(this)
   fun intoMaybe() = useMaybe(this)
   fun intoPlain() = h(this)
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'Sub' at an unrelated type 'rsc C'
+//│ ║  l.+2: 	  fun intoRsc() = useRsc(this)
+//│ ╙──      	                         ^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define Sub⁰ as class Sub² extends C² {
 //│   constructor Sub¹
 //│   method intoRsc⁰ = fun intoRsc¹(): ? {
-//│     return useRsc¹((Sub².this as! rsc C²))
+//│     throw "This code cannot be run as its compilation yielded an error."
 //│   }
 //│   method intoMaybe⁰ = fun intoMaybe¹(): ? {
 //│     return useMaybe¹(Sub².this)
 //│   }
-//│   method intoPlain⁰ = fun intoPlain¹(): ? { return h¹((Sub².this as! C²)) }
+//│   method intoPlain⁰ = fun intoPlain¹(): ? { return h¹(Sub².this) }
 //│ };
 //│ end
 

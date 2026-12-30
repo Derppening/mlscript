@@ -436,8 +436,8 @@ fun newMaybeOverRsc() = rsc? (new rsc C())
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 
-// Any class can be instantiated with `new rsc`, so `this` is `rsc?`: it takes a checked
-// cast into a resource or a plain slot, and none into an `rsc?` one.
+// Only an `rsc?` class can be instantiated with `new rsc`, so its `this` is `rsc?`: it takes a
+// checked cast into a resource or a plain slot, and none into an `rsc?` one.
 
 rsc? class Sub() extends C() with
   fun intoRsc() = useRsc(this)
@@ -454,6 +454,53 @@ rsc? class Sub() extends C() with
 //│     return useMaybe¹(Sub².this)
 //│   }
 //│   method intoPlain⁰ = fun intoPlain¹(): C² { return h¹((Sub².this as! C²)) }
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// A non-`rsc?` class can never be instantiated with `new rsc`, so its `this` is non-resource:
+// no cast into a plain or `rsc?` slot, and rejected into an `rsc` slot.
+
+fun useRscObj(x: rsc Object) = ()
+fun useMaybeObj(x: rsc? Object) = ()
+fun usePlainD(x: D) = x
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define useRscObj⁰ as fun useRscObj¹(x: rsc Object⁰): () {
+//│   return ()
+//│ };
+//│ define useMaybeObj⁰ as fun useMaybeObj¹(x: rsc? Object⁰): () {
+//│   return ()
+//│ };
+//│ define usePlainD⁰ as fun usePlainD¹(x: D²): D² { return x };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+class PlainSub() extends D() with
+  fun intoMaybe() = useMaybeObj(this)
+  fun intoPlain() = usePlainD(this)
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define PlainSub⁰ as class PlainSub² extends D² {
+//│   constructor PlainSub¹
+//│   method intoMaybe² = fun intoMaybe³(): () {
+//│     return useMaybeObj¹(PlainSub².this)
+//│   }
+//│   method intoPlain² = fun intoPlain³(): D² { return usePlainD¹(PlainSub².this) }
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:ge
+class PlainSubBad() extends D() with
+  fun intoRsc() = useRscObj(this)
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'PlainSubBad' at an unrelated type 'rsc Object'
+//│ ║  l.+2: 	  fun intoRsc() = useRscObj(this)
+//│ ╙──      	                            ^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define PlainSubBad⁰ as class PlainSubBad² extends D² {
+//│   constructor PlainSubBad¹
+//│   method intoRsc² = fun intoRsc³(): () {
+//│     throw "This code cannot be run as its compilation yielded an error."
+//│   }
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
