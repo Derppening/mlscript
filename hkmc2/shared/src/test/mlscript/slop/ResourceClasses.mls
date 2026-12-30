@@ -200,3 +200,93 @@ rsc? class SealedFinOk() {
 abstract rsc? class AbstractFinBodyless() {
   override fun finalize(): ()
 }
+
+
+// Manual calls and references to `finalize` (and `super.finalize`) on `rsc?` classes
+// are rejected statically.
+
+open rsc? class FinBase() {
+  open override fun finalize() = ()
+}
+
+rsc? class FinSub() extends FinBase() {
+  override fun finalize() = ()
+}
+
+:ge
+let fb = new FinSub()
+fb.finalize()
+//│ ╔══[COMPILATION ERROR] 'finalize' cannot be called or referenced directly; it is invoked automatically when the last reference is dropped
+//│ ║  l.+2: 	fb.finalize()
+//│ ╙──      	^^^^^^^^^^^
+
+:ge
+val fr: rsc FinSub = new rsc FinSub()
+fr.finalize()
+//│ ╔══[COMPILATION ERROR] 'finalize' cannot be called or referenced directly; it is invoked automatically when the last reference is dropped
+//│ ║  l.+2: 	fr.finalize()
+//│ ╙──      	^^^^^^^^^^^
+
+:ge
+let fb2 = new FinSub()
+val boundFin = fb2.finalize
+//│ ╔══[COMPILATION ERROR] 'finalize' cannot be called or referenced directly; it is invoked automatically when the last reference is dropped
+//│ ║  l.+2: 	val boundFin = fb2.finalize
+//│ ╙──      	               ^^^^^^^^^^^^
+
+:ge
+let fb3 = new FinSub()
+val boundRscFin: rsc (() -> ()) = rsc fb3.finalize
+//│ ╔══[COMPILATION ERROR] 'finalize' cannot be called or referenced directly; it is invoked automatically when the last reference is dropped
+//│ ║  l.+2: 	val boundRscFin: rsc (() -> ()) = rsc fb3.finalize
+//│ ╙──      	                                      ^^^^^^^^^^^^
+
+:ge
+rsc? class BadSelfCall() extends FinBase() {
+  fun callThis() = this.finalize()
+}
+//│ ╔══[COMPILATION ERROR] 'finalize' cannot be called or referenced directly; it is invoked automatically when the last reference is dropped
+//│ ║  l.+2: 	  fun callThis() = this.finalize()
+//│ ╙──      	                   ^^^^^^^^^^^^^
+
+:ge
+rsc? class BadBareCall() extends FinBase() {
+  fun callBare() = finalize()
+}
+//│ ╔══[COMPILATION ERROR] Name not found: finalize
+//│ ║  l.+2: 	  fun callBare() = finalize()
+//│ ╙──      	                   ^^^^^^^^
+
+:ge
+rsc? class BadSuperInFinalize() extends FinBase() {
+  override fun finalize() = super.finalize()
+}
+//│ ╔══[COMPILATION ERROR] 'super.finalize' cannot be called directly; parent finalizers are chained automatically
+//│ ║  l.+2: 	  override fun finalize() = super.finalize()
+//│ ╙──      	                            ^^^^^^^^^^^^^^
+
+:ge
+rsc? class BadSuperInMethod() extends FinBase() {
+  fun callSuper() = super.finalize()
+}
+//│ ╔══[COMPILATION ERROR] 'super.finalize' cannot be called directly; parent finalizers are chained automatically
+//│ ║  l.+2: 	  fun callSuper() = super.finalize()
+//│ ╙──      	                    ^^^^^^^^^^^^^^
+
+
+// Unrelated `finalize` methods on non-`rsc?` classes are unaffected.
+
+open class PlainFinBase() {
+  open fun finalize(): Int = 10
+}
+
+class PlainFinSub() extends PlainFinBase() {
+  override fun finalize(): Int = super.finalize() + 1
+  fun callThis(): Int = this.finalize()
+  fun callBare(): Int = finalize()
+}
+
+let pf = new PlainFinSub()
+
+:expect [11, 11, 11]
+[pf.finalize(), pf.callThis(), pf.callBare()]

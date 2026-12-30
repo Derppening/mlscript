@@ -447,7 +447,24 @@ final class Erasure(root: Statement, report: Raise)(using Config, Ctx, State):
             Inheritance.validateClassProperty(obj, target, _.ext.flatMap(parentClass))
           case _ => ()
       case _ => ()
+    // The set of exempted `finalize` statements, which is all usages of it within `Runtime.mls`.
+    val decrExempt: Set[Identity[Statement]] =
+      if State.runtimeSymbolsInitialized && (State.rscRefcountDecrSymbol.getState is State) then
+        State.rscRefcountDecrSymbol.defn.fold(Set.empty): defn =>
+          new SourceDeclarations(defn).statements.iterator.map(Identity(_)).toSet
+      else Set.empty
     statements.foreach:
+      case ref: (Term & NewResolvableImpl) if State.runtimeSymbolsInitialized && !decrExempt(Identity(ref)) &&
+          ref.resolvedTargets.exists:
+            case sym: TermSymbol => Inheritance.isFinalizeMethod(sym)
+            case _ => false
+          =>
+            val message = ref match
+            case _: Super =>
+              msg"'super.finalize' cannot be called directly; parent finalizers are chained automatically"
+            case _ =>
+              msg"'finalize' cannot be called or referenced directly; it is invoked automatically when the last reference is dropped"
+            raise(ErrorReport(message -> ref.toLoc :: Nil, source = Diagnostic.Source.Compilation))
       case td: TermDefinition => Inheritance.validateMember(td)
       case cls: ClassLikeDef if !Inheritance.isExternal(cls) &&
           !Inheritance.hasModifier(cls, syntax.Keyword.`abstract`) =>
