@@ -6,12 +6,18 @@
 //│ import "..." as Predef; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
-class C()
-class D()
+rsc? class C()
+rsc? class D()
 type I = Int32
 type U = Int32 | C
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define C⁰ as class C² { constructor C¹ }; define D⁰ as class D² { constructor D¹ }; end
+//│ @rsc?
+//│ define C⁰ as class C² extends runtime⁰.Rsc⁰ {
+//│   constructor C¹
+//│ };
+//│ @rsc?
+//│ define D⁰ as class D² extends runtime⁰.Rsc⁰ { constructor D¹ };
+//│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 
@@ -73,19 +79,17 @@ fun p5(x: rsc (C | Int32)) = x
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
-// `Int` is a class, not a primitive.
+// `Int` is a non-resource-capable class (not an unboxed primitive).
 
 :ge
 fun p6(x: rsc Int) = x
-//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Int' at an unrelated type 'Int'
+//│ ╔══[COMPILATION ERROR] Class 'Int' cannot be a resource.
 //│ ║  l.+1: 	fun p6(x: rsc Int) = x
-//│ ╙──      	                     ^
+//│ ╙──      	              ^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define p6⁰ as fun p6¹(x: rsc Int⁰): Int⁰ {
-//│   throw "This code cannot be run as its compilation yielded an error."
-//│ };
-//│ end
+//│ throw "This code cannot be run as its compilation yielded an error."
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 
 // A type takes at most one resource modifier written directly on it. A modifier on a union's
@@ -105,11 +109,11 @@ fun q1(x: rsc rsc? C) = x
 
 :ge
 fun q2(x: rsc ((rsc C) | D)) = x
-//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Object' at an unrelated type 'Object'
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Runtime.Rsc' at an unrelated type 'Runtime.Rsc'
 //│ ║  l.+1: 	fun q2(x: rsc ((rsc C) | D)) = x
 //│ ╙──      	                               ^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define q2⁰ as fun q2¹(x: rsc Object⁰): Object⁰ {
+//│ define q2⁰ as fun q2¹(x: rsc Rsc⁰): Rsc⁰ {
 //│   throw "This code cannot be run as its compilation yielded an error."
 //│ };
 //│ end
@@ -117,7 +121,7 @@ fun q2(x: rsc ((rsc C) | D)) = x
 
 fun q3(x: (rsc C) | D) = x
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define q3⁰ as fun q3¹(x: rsc? Object⁰): Object⁰ { return (x as! Object⁰) }; end
+//│ define q3⁰ as fun q3¹(x: rsc? Rsc⁰): Rsc⁰ { return (x as! Rsc⁰) }; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :ge
@@ -134,11 +138,11 @@ fun q4(x: rsc (C -> rsc D)) = x
 
 :ge
 fun q5(x: rsc ((rsc? C) | D)) = x
-//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Object' at an unrelated type 'Object'
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Runtime.Rsc' at an unrelated type 'Runtime.Rsc'
 //│ ║  l.+1: 	fun q5(x: rsc ((rsc? C) | D)) = x
 //│ ╙──      	                                ^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define q5⁰ as fun q5¹(x: rsc Object⁰): Object⁰ {
+//│ define q5⁰ as fun q5¹(x: rsc Rsc⁰): Rsc⁰ {
 //│   throw "This code cannot be run as its compilation yielded an error."
 //│ };
 //│ end
@@ -146,7 +150,7 @@ fun q5(x: rsc ((rsc? C) | D)) = x
 
 fun q6(x: rsc? ((rsc C) | D)) = x
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define q6⁰ as fun q6¹(x: rsc? Object⁰): Object⁰ { return (x as! Object⁰) }; end
+//│ define q6⁰ as fun q6¹(x: rsc? Rsc⁰): Rsc⁰ { return (x as! Rsc⁰) }; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :ge
@@ -155,11 +159,11 @@ fun q7(x: rsc? ((rsc C) | (rsc D))) = x
 //│ ╔══[WARNING] Every member of this type is a resource, so 'rsc?' has no effect.
 //│ ║  l.+1: 	fun q7(x: rsc? ((rsc C) | (rsc D))) = x
 //│ ╙──      	                     ^^^^^^^^^^^
-//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Object' at an unrelated type 'Object'
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Runtime.Rsc' at an unrelated type 'Runtime.Rsc'
 //│ ║  l.+1: 	fun q7(x: rsc? ((rsc C) | (rsc D))) = x
 //│ ╙──      	                                      ^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define q7⁰ as fun q7¹(x: rsc Object⁰): Object⁰ {
+//│ define q7⁰ as fun q7¹(x: rsc Rsc⁰): Rsc⁰ {
 //│   throw "This code cannot be run as its compilation yielded an error."
 //│ };
 //│ end
@@ -794,10 +798,23 @@ pg6[rsc Int32](1)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
+:ge
 fun pg7(x: Wrap[rsc Int]) = x
+//│ ╔══[COMPILATION ERROR] Class 'Int' cannot be a resource.
+//│ ║  l.+1: 	fun pg7(x: Wrap[rsc Int]) = x
+//│ ╙──      	                    ^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define pg7⁰ as fun pg7¹(x: Wrap²): Wrap² { return x }; end
+//│ throw "This code cannot be run as its compilation yielded an error."
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+fun pg7(x: Wrap[rsc Int]) = x
+//│ ╔══[COMPILATION ERROR] Class 'Int' cannot be a resource.
+//│ ║  l.+1: 	fun pg7(x: Wrap[rsc Int]) = x
+//│ ╙──      	                    ^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ throw "This code cannot be run as its compilation yielded an error."
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 // A modifier on a non-primitive type argument is accepted, whether it reaches the argument
 // directly, through a union or on a function type, and wherever the type argument is written.
@@ -1326,3 +1343,190 @@ private fun missingTyped(rsc x?: Cell) = x is null
 //│ return [tmp, tmp2]
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = [true, false]
+
+
+// Non-resource-capable nominal types (plain classes, external classes, objects, modules) cannot be
+// resources: `rsc` is an error and `rsc?` warns that it has no effect.
+
+import "../../mlscript-compile/Runtime.mls"
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ import "..." as Runtime; end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+class Plain()
+object PlainObj
+module PlainMod
+type PlainAlias = Plain
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define Plain⁰ as class Plain² {
+//│   constructor Plain¹
+//│ };
+//│ define PlainObj⁰ as object PlainObj¹;
+//│ define PlainMod⁰ as class PlainMod¹
+//│ module PlainMod²;
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:ge
+fun nrPlain(x: rsc Plain) = x
+//│ ╔══[COMPILATION ERROR] Class 'Plain' cannot be a resource.
+//│ ║  l.+1: 	fun nrPlain(x: rsc Plain) = x
+//│ ╙──      	                   ^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ throw "This code cannot be run as its compilation yielded an error."
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:w
+fun nrPlainMaybe(x: rsc? Plain) = x
+//│ ╔══[WARNING] Class 'Plain' is never a resource, so 'rsc?' has no effect.
+//│ ║  l.+1: 	fun nrPlainMaybe(x: rsc? Plain) = x
+//│ ╙──      	                         ^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define nrPlainMaybe⁰ as fun nrPlainMaybe¹(x: rsc? Plain²): Plain² { return (x as! Plain²) }; end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:w
+fun nrIntMaybe(x: rsc? Int) = x
+//│ ╔══[WARNING] Class 'Int' is never a resource, so 'rsc?' has no effect.
+//│ ║  l.+1: 	fun nrIntMaybe(x: rsc? Int) = x
+//│ ╙──      	                       ^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define nrIntMaybe⁰ as fun nrIntMaybe¹(x: rsc? Int⁰): Int⁰ { return (x as! Int⁰) }; end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:ge
+fun nrObj(x: rsc PlainObj) = x
+//│ ╔══[COMPILATION ERROR] Object 'PlainObj' cannot be a resource.
+//│ ║  l.+1: 	fun nrObj(x: rsc PlainObj) = x
+//│ ╙──      	                 ^^^^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ throw "This code cannot be run as its compilation yielded an error."
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:w
+fun nrObjMaybe(x: rsc? PlainObj) = x
+//│ ╔══[WARNING] Object 'PlainObj' is never a resource, so 'rsc?' has no effect.
+//│ ║  l.+1: 	fun nrObjMaybe(x: rsc? PlainObj) = x
+//│ ╙──      	                       ^^^^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define nrObjMaybe⁰ as fun nrObjMaybe¹(x: rsc? PlainObj¹): PlainObj¹ {
+//│   return (x as! PlainObj¹)
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:ge
+fun nrMod(x: rsc PlainMod) = x
+//│ ╔══[COMPILATION ERROR] Module 'PlainMod' cannot be a resource.
+//│ ║  l.+1: 	fun nrMod(x: rsc PlainMod) = x
+//│ ╙──      	                 ^^^^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ throw "This code cannot be run as its compilation yielded an error."
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:w
+fun nrModMaybe(x: rsc? PlainMod) = x
+//│ ╔══[WARNING] Module 'PlainMod' is never a resource, so 'rsc?' has no effect.
+//│ ║  l.+1: 	fun nrModMaybe(x: rsc? PlainMod) = x
+//│ ╙──      	                       ^^^^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define nrModMaybe⁰ as fun nrModMaybe¹(x: rsc? module PlainMod²): module PlainMod² {
+//│   return (x as! module PlainMod²)
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:ge
+fun nrAlias(x: rsc PlainAlias) = x
+//│ ╔══[COMPILATION ERROR] Class 'Plain' cannot be a resource.
+//│ ║  l.+1: 	fun nrAlias(x: rsc PlainAlias) = x
+//│ ╙──      	                   ^^^^^^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ throw "This code cannot be run as its compilation yielded an error."
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:w
+fun nrAliasMaybe(x: rsc? PlainAlias) = x
+//│ ╔══[WARNING] Class 'Plain' is never a resource, so 'rsc?' has no effect.
+//│ ║  l.+1: 	fun nrAliasMaybe(x: rsc? PlainAlias) = x
+//│ ╙──      	                         ^^^^^^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define nrAliasMaybe⁰ as fun nrAliasMaybe¹(x: rsc? Plain²): Plain² { return (x as! Plain²) }; end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:ge
+fun nrUnion(x: rsc (C | Plain)) = x
+//│ ╔══[COMPILATION ERROR] Class 'Plain' cannot be a resource.
+//│ ║  l.+1: 	fun nrUnion(x: rsc (C | Plain)) = x
+//│ ╙──      	                        ^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ throw "This code cannot be run as its compilation yielded an error."
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:w
+fun nrUnionMaybe(x: rsc? (C | Plain)) = x
+//│ ╔══[WARNING] Class 'Plain' is never a resource, so 'rsc?' has no effect.
+//│ ║  l.+1: 	fun nrUnionMaybe(x: rsc? (C | Plain)) = x
+//│ ╙──      	                              ^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define nrUnionMaybe⁰ as fun nrUnionMaybe¹(x: rsc? Object⁰): Object⁰ { return (x as! Object⁰) }; end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// `Runtime.Rsc`, its ancestors (`Object`, `Anything`), and nominal `Function` are allowed.
+
+fun okRscBase(x: rsc Runtime.Rsc): rsc Runtime.Rsc = x
+fun okRscBaseMaybe(x: rsc? Runtime.Rsc): rsc? Runtime.Rsc = x
+fun okObj(x: rsc Object): rsc Object = x
+fun okAny(x: rsc Anything): rsc Anything = x
+fun okFn(x: rsc Function): rsc Function = x
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ define okRscBase⁰ as fun okRscBase¹(x: rsc Rsc⁰): rsc Rsc⁰ {
+//│   return x
+//│ };
+//│ define okRscBaseMaybe⁰ as fun okRscBaseMaybe¹(x: rsc? Rsc⁰): rsc? Rsc⁰ {
+//│   return x
+//│ };
+//│ define okObj⁰ as fun okObj¹(x: rsc Object⁰): rsc Object⁰ {
+//│   return x
+//│ };
+//│ define okAny⁰ as fun okAny¹(x: rsc Unknown): rsc Unknown {
+//│   return x
+//│ };
+//│ define okFn⁰ as fun okFn¹(x: rsc Function⁰): rsc Function⁰ { return x };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// Inferred parameters also check non-resource-capable nominal types.
+
+:ge
+private fun inferredPlain(rsc x) = x
+inferredPlain(new Plain())
+//│ ╔══[COMPILATION ERROR] Class 'Plain' cannot be a resource.
+//│ ║  l.+1: 	private fun inferredPlain(rsc x) = x
+//│ ╙──      	                          ^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ throw "This code cannot be run as its compilation yielded an error."
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:w
+private fun maybePlain(rsc? x) = x
+maybePlain(new Plain())
+//│ ╔══[WARNING] Class 'Plain' is never a resource, so 'rsc?' has no effect.
+//│ ║  l.+1: 	private fun maybePlain(rsc? x) = x
+//│ ╙──      	                       ^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ let tmp: Plain²;
+//│ @private
+//│ define maybePlain⁰ as fun maybePlain¹(x: rsc? Plain²): Plain² {
+//│   return (x as! Plain²)
+//│ };
+//│ set tmp = new Plain²();
+//│ return maybePlain¹(tmp)
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ = Plain()

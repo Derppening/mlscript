@@ -2,7 +2,7 @@
 :js
 
 
-class C
+rsc? class C
 fun g(x) = x
 fun g2(x)(y) = x
 module M with

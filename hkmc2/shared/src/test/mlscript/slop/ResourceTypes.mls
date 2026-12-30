@@ -7,13 +7,14 @@
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 rsc? class C()
-class D()
+rsc? class D()
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ @rsc?
 //│ define C⁰ as class C² extends runtime⁰.Rsc⁰ {
 //│   constructor C¹
 //│ };
-//│ define D⁰ as class D² { constructor D¹ };
+//│ @rsc?
+//│ define D⁰ as class D² extends runtime⁰.Rsc⁰ { constructor D¹ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
@@ -113,11 +114,11 @@ fun n2(x: rsc? Anything) = x
 
 :ge
 fun o(x: rsc C | rsc D) = x
-//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Object' at an unrelated type 'Object'
+//│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Runtime.Rsc' at an unrelated type 'Runtime.Rsc'
 //│ ║  l.+1: 	fun o(x: rsc C | rsc D) = x
 //│ ╙──      	                          ^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define o⁰ as fun o¹(x: rsc Object⁰): Object⁰ {
+//│ define o⁰ as fun o¹(x: rsc Rsc⁰): Rsc⁰ {
 //│   throw "This code cannot be run as its compilation yielded an error."
 //│ };
 //│ end
@@ -125,7 +126,7 @@ fun o(x: rsc C | rsc D) = x
 
 fun p(x: rsc C | D) = x
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define p⁰ as fun p¹(x: rsc? Object⁰): Object⁰ { return (x as! Object⁰) }; end
+//│ define p⁰ as fun p¹(x: rsc? Rsc⁰): Rsc⁰ { return (x as! Rsc⁰) }; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 
@@ -157,10 +158,10 @@ fun v(x: Int | C) = x
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :ge
-fun w(x: rsc C | rsc Int) = x
+fun w(x: rsc C | rsc Anything) = x
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Unknown' at an unrelated type 'Unknown'
-//│ ║  l.+1: 	fun w(x: rsc C | rsc Int) = x
-//│ ╙──      	                            ^
+//│ ║  l.+1: 	fun w(x: rsc C | rsc Anything) = x
+//│ ╙──      	                                 ^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define w⁰ as fun w¹(x: rsc Unknown): Unknown {
 //│   throw "This code cannot be run as its compilation yielded an error."
@@ -461,9 +462,10 @@ rsc? class Sub() extends C() with
 // A non-`rsc?` class can never be instantiated with `new rsc`, so its `this` is non-resource:
 // no cast into a plain or `rsc?` slot, and rejected into an `rsc` slot.
 
+class Plain()
 fun useRscObj(x: rsc Object) = ()
 fun useMaybeObj(x: rsc? Object) = ()
-fun usePlainD(x: D) = x
+fun usePlain(x: Plain) = x
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define useRscObj⁰ as fun useRscObj¹(x: rsc Object⁰): () {
 //│   return ()
@@ -471,32 +473,35 @@ fun usePlainD(x: D) = x
 //│ define useMaybeObj⁰ as fun useMaybeObj¹(x: rsc? Object⁰): () {
 //│   return ()
 //│ };
-//│ define usePlainD⁰ as fun usePlainD¹(x: D²): D² { return x };
+//│ define usePlain⁰ as fun usePlain¹(x: Plain⁰): Plain⁰ {
+//│   return x
+//│ };
+//│ define Plain¹ as class Plain⁰ { constructor Plain² };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
-class PlainSub() extends D() with
+class PlainSub() extends Plain() with
   fun intoMaybe() = useMaybeObj(this)
-  fun intoPlain() = usePlainD(this)
+  fun intoPlain() = usePlain(this)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define PlainSub⁰ as class PlainSub² extends D² {
+//│ define PlainSub⁰ as class PlainSub² extends Plain⁰ {
 //│   constructor PlainSub¹
 //│   method intoMaybe² = fun intoMaybe³(): () {
 //│     return useMaybeObj¹(PlainSub².this)
 //│   }
-//│   method intoPlain² = fun intoPlain³(): D² { return usePlainD¹(PlainSub².this) }
+//│   method intoPlain² = fun intoPlain³(): Plain⁰ { return usePlain¹(PlainSub².this) }
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
 :ge
-class PlainSubBad() extends D() with
+class PlainSubBad() extends Plain() with
   fun intoRsc() = useRscObj(this)
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'PlainSubBad' at an unrelated type 'rsc Object'
 //│ ║  l.+2: 	  fun intoRsc() = useRscObj(this)
 //│ ╙──      	                            ^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define PlainSubBad⁰ as class PlainSubBad² extends D² {
+//│ define PlainSubBad⁰ as class PlainSubBad² extends Plain⁰ {
 //│   constructor PlainSubBad¹
 //│   method intoRsc² = fun intoRsc³(): () {
 //│     throw "This code cannot be run as its compilation yielded an error."

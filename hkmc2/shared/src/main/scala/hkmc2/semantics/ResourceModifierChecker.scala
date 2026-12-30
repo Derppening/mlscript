@@ -2,9 +2,9 @@ package hkmc2
 package semantics
 
 import hkmc2.utils.*, shorthands.*
-import Elaborator.{Ctx, State}
+import Elaborator.{Ctx, State, ctx}
 import Message.MessageContext
-import codegen.{CanonicalErasedValueType, PrimitiveType}
+import codegen.{CanonicalErasedValueType, ErasedType, PrimitiveType}
 import scala.collection.mutable
 
 /** Checks resource modifiers against the completed type interpretations of one compilation unit. */
@@ -12,11 +12,17 @@ final class ResourceModifierChecker(using Ctx, State, Raise):
   private enum Target:
     case Reference, Unsupported
     case Primitive(prim: PrimitiveType)
+    /// A nominal type that can never be resource types: Plain (non-`rsc?`) classes, external (`declare`) classes,
+    /// objects, modules, and patterns.
+    case NonRscNominal(sym: BaseTypeSymbol)
 
   // ownRsc distinguishes an unmodified member from one explicitly marked rsc?.
   private case class Member(target: Target, ownRsc: Opt[Opt[Bool]])
-  private def nominal(sym: TypeSymbol): Target =
-    PrimitiveType.of(sym).fold(Target.Reference)(Target.Primitive.apply)
+  private def nominal(sym: BaseTypeSymbol): Target = PrimitiveType.of(sym) match
+    case S(prim) => Target.Primitive(prim)
+    case N =>
+      if ResourceModifierChecker.canBeResource(sym) then Target.Reference
+      else Target.NonRscNominal(sym)
   
   private val resolver = summon[State].newResolverState
   private val cache = mutable.Map.empty[TypeResolution, Ls[Member]]
@@ -33,7 +39,7 @@ final class ResourceModifierChecker(using Ctx, State, Raise):
     val underlying = if node.hasErrors then Nil else node.shapes.toList match
       case Nominal(defn) :: Nil => defn.sym match
         case sym: BaseTypeSymbol => Member(nominal(sym), N) :: Nil
-        case _ => reference
+        case _: PatternSymbol => reference
       case Alias(_, rhs) :: Nil => rhs.fold(reference)(members)
       case Reference(base, _, _, _) :: Nil => members(base)
       case Applied(base, _) :: Nil => members(base)
@@ -70,7 +76,8 @@ final class ResourceModifierChecker(using Ctx, State, Raise):
   
   /**
    * Checks a type that a resource modifier denoting `rsc` applies to is valid: it must not denote a primitive type
-   * (directly or through an alias). This is an error under `rsc`, and a warning under `rsc?`, which then has no effect.
+   * or a non-resource-capable nominal type (directly or through an alias). This is an error under `rsc`, and a
+   * warning under `rsc?`, which then has no effect.
    *
    * A member of a union, written or through an alias, combines its own modifier with `rsc`.
    */
@@ -89,8 +96,10 @@ final class ResourceModifierChecker(using Ctx, State, Raise):
       // member's own modifier, unless that is `rsc` too. Otherwise, the member's own modifier decides it, and is
       // checked where its alias is defined.
       val decided = members.iterator.filter(m => m.ownRsc.isEmpty || rsc === S(true) && m.ownRsc =/= S(S(true)))
-      val prims = decided.collect { case Member(Target.Primitive(prim), _) => prim }.distinct
-      prims.foreach(ResourceModifierChecker.checkPrimitive(_, rsc, t.toLoc))
+      decided.map(_.target).distinct.foreach:
+        case Target.Primitive(prim) => ResourceModifierChecker.checkPrimitive(prim, rsc, t.toLoc)
+        case Target.NonRscNominal(sym) => ResourceModifierChecker.checkNonRscNominal(sym, rsc, t.toLoc)
+        case _ => ()
   
   /**
    * Checks a resource modifier denoting `rsc` on `target`:
@@ -163,10 +172,26 @@ final class ResourceModifierChecker(using Ctx, State, Raise):
     case _ => ()
 
 object ResourceModifierChecker:
+  /** Whether a nominal type `sym` can denote a resource value (or an ancestor/function supertype of one). */
+  def canBeResource(sym: BaseTypeSymbol)(using Ctx, State): Bool =
+    !State.runtimeSymbolsInitialized
+      || (sym is ctx.builtins.Function)
+      || ErasedType.isSubtypeOf(sym, State.rscClsSymbol).forall(_ == true)
+      || ErasedType.isSubtypeOf(State.rscClsSymbol, sym).forall(_ == true)
+
   /** Checks a written resource modifier against a declared or inferred unboxed primitive. */
   def checkPrimitive(prim: PrimitiveType, rsc: Opt[Bool], loc: Opt[Loc])(using Ctx, State, Raise): Unit =
     val name = prim.sym.nme
     rsc match
       case S(true) => raise(ErrorReport(msg"Primitive type '${name}' cannot be a resource." -> loc :: Nil))
       case N => raise(WarningReport(msg"Primitive type '${name}' is never a resource, so 'rsc?' has no effect." -> loc :: Nil))
+      case S(false) => lastWords("No source modifier explicitly selects non-resource")
+
+  /** Checks a written resource modifier against a declared or inferred non-resource-capable nominal type. */
+  def checkNonRscNominal(sym: ClassLikeDefSymbol, rsc: Opt[Bool], loc: Opt[Loc])(using Raise): Unit =
+    val kind = sym.describeKind.capitalize
+    val name = sym.nme
+    rsc match
+      case S(true) => raise(ErrorReport(msg"${kind} '${name}' cannot be a resource." -> loc :: Nil))
+      case N => raise(WarningReport(msg"${kind} '${name}' is never a resource, so 'rsc?' has no effect." -> loc :: Nil))
       case S(false) => lastWords("No source modifier explicitly selects non-resource")

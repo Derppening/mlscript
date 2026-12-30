@@ -163,7 +163,11 @@ fun unitResource(value: rsc ()) = value
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 // Typed rest parameters gained syntax upstream; their resource modifiers must reach erasure too.
+:w
 fun rest(...values: rsc? Array[Cell]) = values
+//│ ╔══[WARNING] Class 'Array' is never a resource, so 'rsc?' has no effect.
+//│ ║  l.+1: 	fun rest(...values: rsc? Array[Cell]) = values
+//│ ╙──      	                         ^^^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define rest⁰ as fun rest¹(...values: rsc? Array⁰): Array⁰ { return (values as! Array⁰) }; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————

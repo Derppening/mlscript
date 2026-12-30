@@ -556,6 +556,9 @@ final class Erasure(root: Statement, report: Raise)(using Config, Ctx, State):
             modifier.foreach((written, loc) => ResourceModifierChecker.checkPrimitive(prim, written, loc))
           case h: HasRsc if h.rsc.contains(true) && restParameters(p.sym) =>
             raise(ErrorReport(msg"A rest parameter receives a non-resource array." -> p.toLoc :: Nil))
+          case ErasedType.AnyRef(_, sym: BaseTypeSymbol)
+              if !restParameters(p.sym) && !ResourceModifierChecker.canBeResource(sym) =>
+            modifier.foreach((written, loc) => ResourceModifierChecker.checkNonRscNominal(sym, written, loc))
           case _ => ()
         // Inherited parameter types can also join into a type without a representation.
         p.sym.erasedType = qualified.map(representable(_, p.sign.flatMap(_.toLoc).orElse(p.toLoc),
