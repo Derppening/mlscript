@@ -168,3 +168,35 @@ fun mkDynamic(c: Bool) =
 //│ ╟── Class 'PlainBase' is defined here
 //│ ║  l.XX: 	open class PlainBase()
 //│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^
+
+
+// Overriding `finalize` without `open` on an `open` or `abstract` class warns
+// that subclasses will not be able to override it.
+
+:w
+open rsc? class OpenFinWarn() {
+  override fun finalize() = ()
+}
+//│ ╔══[WARNING] Overriding 'finalize' without 'open' on an 'open' class prevents subclasses from overriding it
+//│ ║  l.+2: 	  override fun finalize() = ()
+//│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+:w
+abstract rsc? class AbstractFinWarn() {
+  override fun finalize() = ()
+}
+//│ ╔══[WARNING] Overriding 'finalize' without 'open' on an 'abstract' class prevents subclasses from overriding it
+//│ ║  l.+2: 	  override fun finalize() = ()
+//│ ╙──      	  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+open rsc? class OpenFinOk() {
+  open override fun finalize() = ()
+}
+
+rsc? class SealedFinOk() {
+  override fun finalize() = ()
+}
+
+abstract rsc? class AbstractFinBodyless() {
+  override fun finalize(): ()
+}

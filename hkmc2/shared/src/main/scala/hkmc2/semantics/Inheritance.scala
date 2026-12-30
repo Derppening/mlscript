@@ -33,18 +33,38 @@ object Inheritance:
 
   def isOpen(d: TermDefinition): Bool = d.body.isEmpty || hasModifier(d, Keyword.`open`)
 
+  /** The modifier that makes a class or object extensible, if any.
+    *
+    * If the class is declared as `open abstract`, `abstract` is returned.
+    */
+  private def extensibilityModifier(cls: ClassLikeDef): Opt[Keyword.Modifier] = cls match
+    case _: ClassDef =>
+      if hasModifier(cls, Keyword.`abstract`) then S(Keyword.`abstract`)
+      else if hasModifier(cls, Keyword.`open`) then S(Keyword.`open`)
+      else N
+    case _: ModuleOrObjectDef if (cls.kind is syntax.Obj) && hasModifier(cls, Keyword.`open`) =>
+      S(Keyword.`open`)
+    case _ => N
+
   /** Whether other compilation units can extend this class or the class of this object.
     * Exposed open members of extensible definitions need complete signatures.
     */
-  def isExtensible(cls: ClassLikeDef): Bool = cls match
-    case _: ClassDef => hasModifier(cls, Keyword.`open`) || hasModifier(cls, Keyword.`abstract`)
-    case _: ModuleOrObjectDef => (cls.kind is syntax.Obj) && hasModifier(cls, Keyword.`open`)
-    case _: PatternDef => false
+  def isExtensible(cls: ClassLikeDef): Bool = extensibilityModifier(cls).isDefined
   
   /** Whether this class can be compiled as a `rsc` class. */
   def isRscCapable(cls: BaseTypeSymbol)(using Elaborator.State): Bool =
     Elaborator.State.runtimeSymbolsInitialized &&
       codegen.ErasedType.ancestorChain(cls).hasAncestor(Elaborator.State.rscClsSymbol).contains(true)
+  
+  /** Whether `sym` is `Runtime.Rsc.finalize` or transitively overrides it. */
+  def isFinalizeMethod(sym: TermSymbol)(using Erasure, Elaborator.State): Bool =
+    def loop(current: TermSymbol, visited: Set[TermSymbol]): Bool =
+      if current is Elaborator.State.rscFinalizeSymbol then true
+      else if visited(current) then false
+      else
+        val next = visited + current
+        current.overriddenMembers.exists(loop(_, next))
+    Elaborator.State.runtimeSymbolsInitialized && loop(sym, Set.empty)
   
   /** Symbol states identify compilation units, including all blocks of a worksheet. Source
     * locations cannot establish this boundary: generated classes may have no source location,
@@ -226,11 +246,19 @@ object Inheritance:
   def changesMemberKind(td: TermDefinition, inherited: TermDefinition): Bool = td.k != inherited.k
   
   /** Check only completed edges; an empty list during resolution can still acquire a parent. */
-  def validateMember(td: TermDefinition)(using Erasure, Raise): Unit =
+  def validateMember(td: TermDefinition)(using Erasure, Elaborator.State, Raise): Unit =
     val bases = td.tsym.overriddenMembers
     def fail(message: Message, base: Opt[TermSymbol]): Unit = raise(ErrorReport(
       (message -> td.toLoc) :: base.toList.map(sym => msg"Inherited member '${sym.nme}' is defined here" -> sym.toLoc),
       source = Diagnostic.Source.Compilation))
+    if isFinalizeMethod(td.tsym) && !isOpen(td) && td.owner.exists(_.asDefnSym.defn.exists(isExtensible)) then
+      for
+        owner <- td.owner.flatMap(_.asDefnSym.defn)
+        mod <- extensibilityModifier(owner)
+      do
+        raise(WarningReport(
+          msg"Overriding 'finalize' without 'open' on an '${mod.name}' class prevents subclasses from overriding it" -> td.toLoc :: Nil,
+          source = Diagnostic.Source.Compilation))
     if hasModifier(td, Keyword.`override`) && bases.isEmpty then
       fail(msg"Member '${td.tsym.nme}' is marked 'override' but overrides no inherited member", N)
     // Private members are never overridden: a subclass member with the same name is a distinct member.
