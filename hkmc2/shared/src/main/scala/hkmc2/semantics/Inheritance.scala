@@ -66,6 +66,20 @@ object Inheritance:
         current.overriddenMembers.exists(loop(_, next))
     Elaborator.State.runtimeSymbolsInitialized && loop(sym, Set.empty)
   
+  /** Finds the nearest concrete user-defined `finalize` implementation overridden by `sym`, or `N` if `sym` only
+    * overrides `Runtime.Rsc.finalize` (directly or through abstract declarations).
+    */
+  def findParentFinalize(sym: TermSymbol)(using Erasure, Elaborator.State): Opt[TermSymbol] =
+    def loop(candidates: Ls[TermSymbol], visited: Set[TermSymbol]): Opt[TermSymbol] = candidates match
+      case Nil => N
+      case head :: tail =>
+        if (head is Elaborator.State.rscFinalizeSymbol) || visited(head) then loop(tail, visited)
+        else if head.defn.exists(!isAbstract(_)) then S(head)
+        else loop(head.overriddenMembers ::: tail, visited + head)
+    if isFinalizeMethod(sym) && (sym isnt Elaborator.State.rscFinalizeSymbol) then
+      loop(sym.overriddenMembers, Set.single(sym))
+    else N
+  
   /** Symbol states identify compilation units, including all blocks of a worksheet. Source
     * locations cannot establish this boundary: generated classes may have no source location,
     * and imported aliases must retain the defining class's unit rather than the alias's unit.

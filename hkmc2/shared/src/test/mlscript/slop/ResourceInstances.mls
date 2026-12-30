@@ -217,3 +217,161 @@ fun isPoint(x: rsc? Any) = x is Point
   p2.toString(),
 ]
 //│ = [true, true, true, "Point(1, 2)", "Point(1, 2)"]
+
+
+// Automatic parent finalizer chaining: child runs before parent across 2-level,
+// 3-level, skipped-intermediate, and abstract-intermediate hierarchies, and
+// survives early `return` and thrown exceptions.
+
+let finLog = mut []
+//│ finLog = []
+
+open rsc? class FinChainBase(val tag: Str) {
+  open override fun finalize() =
+    finLog.push("base:" + this.tag)
+    ()
+}
+
+open rsc? class FinChainMid(tag: Str) extends FinChainBase(tag) {
+  open override fun finalize() =
+    finLog.push("mid:" + this.tag)
+    ()
+}
+
+rsc? class FinChainLeaf(tag: Str) extends FinChainMid(tag) {
+  override fun finalize() =
+    finLog.push("leaf:" + this.tag)
+    ()
+}
+
+open rsc? class FinSkippedMid(tag: Str) extends FinChainBase(tag)
+
+rsc? class FinAfterSkip(tag: Str) extends FinSkippedMid(tag) {
+  override fun finalize() =
+    finLog.push("afterSkip:" + this.tag)
+    ()
+}
+
+val leaf: rsc FinChainLeaf = new rsc FinChainLeaf("a")
+leaf.__refcount_decr()
+//│ leaf = FinChainLeaf(_)
+
+val skipped: rsc FinAfterSkip = new rsc FinAfterSkip("b")
+skipped.__refcount_decr()
+//│ skipped = FinAfterSkip(_)
+
+:expect ["leaf:a", "mid:a", "base:a", "afterSkip:b", "base:b"]
+finLog
+//│ = ["leaf:a", "mid:a", "base:a", "afterSkip:b", "base:b"]
+
+// Early `return` in child `finalize` still chains to parent.
+
+let earlyLog = mut []
+//│ earlyLog = []
+
+open rsc? class EarlyBase() {
+  open override fun finalize() =
+    earlyLog.push("base")
+    ()
+}
+
+rsc? class EarlySub(val stopEarly: Bool) extends EarlyBase() {
+  override fun finalize() =
+    earlyLog.push("sub-start")
+    if this.stopEarly do return
+    earlyLog.push("sub-end")
+    ()
+}
+
+val e1: rsc EarlySub = new rsc EarlySub(true)
+e1.__refcount_decr()
+//│ e1 = EarlySub(true)
+
+:expect ["sub-start", "base"]
+earlyLog
+//│ = ["sub-start", "base"]
+
+// Exceptions escaping child `finalize` still run parent `finalize` and propagate.
+
+let throwLog = mut []
+//│ throwLog = []
+
+open rsc? class ThrowBase() {
+  open override fun finalize() =
+    throwLog.push("base")
+    ()
+}
+
+rsc? class ThrowSub() extends ThrowBase() {
+  override fun finalize() =
+    throwLog.push("sub")
+    throw Error("finalize failed")
+}
+
+val ts: rsc ThrowSub = new rsc ThrowSub()
+//│ ts = ThrowSub()
+
+:re
+ts.__refcount_decr()
+//│ ═══[RUNTIME ERROR] Error: finalize failed
+
+:expect ["sub", "base"]
+throwLog
+//│ = ["sub", "base"]
+
+// Abstract intermediate `finalize` declarations: skip chaining when only `Rsc.finalize`
+// lies above, and chain through an abstract intermediate to a concrete ancestor.
+
+let absLog = mut []
+//│ absLog = []
+
+abstract rsc? class AbsFinOnly() {
+  override fun finalize(): ()
+}
+
+rsc? class ConcreteFromAbsOnly() extends AbsFinOnly() {
+  override fun finalize() =
+    absLog.push("only")
+    ()
+}
+
+abstract rsc? class AbsFinMid(tag: Str) extends FinChainBase(tag) {
+  override fun finalize(): ()
+}
+
+rsc? class ConcreteFromAbsMid(tag: Str) extends AbsFinMid(tag) {
+  override fun finalize() =
+    absLog.push("fromAbsMid:" + this.tag)
+    ()
+}
+
+val ao: rsc ConcreteFromAbsOnly = new rsc ConcreteFromAbsOnly()
+ao.__refcount_decr()
+//│ ao = ConcreteFromAbsOnly()
+
+val am: rsc ConcreteFromAbsMid = new rsc ConcreteFromAbsMid("c")
+am.__refcount_decr()
+//│ am = ConcreteFromAbsMid(_)
+
+:expect ["only", "fromAbsMid:c"]
+absLog
+//│ = ["only", "fromAbsMid:c"]
+
+:expect ["leaf:a", "mid:a", "base:a", "afterSkip:b", "base:b", "base:c"]
+finLog
+//│ = ["leaf:a", "mid:a", "base:a", "afterSkip:b", "base:b", "base:c"]
+
+// Direct subclasses of `Runtime.Rsc` do not emit a redundant `try/finally`.
+
+:sir
+rsc? class DirectRscFin() {
+  override fun finalize() = ()
+}
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ @rsc?
+//│ define DirectRscFin⁰ as class DirectRscFin² extends runtime⁰.Rsc⁰ {
+//│   constructor DirectRscFin¹
+//│   method finalize⁰ = fun finalize¹() { return () }
+//│ };
+//│ end
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————

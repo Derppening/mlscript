@@ -2041,8 +2041,21 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using Erasu
       .filterNot(_.isErroneous) // * See `erroneousRef`.
       .flatMap: td =>
         td.body.map: bod =>
-          val (paramLists, bodyBlock) = debugLowering(td.extraAnnotations):
+          val (paramLists, rawBody) = debugLowering(td.extraAnnotations):
             setupFunctionDef(td.params, bod, S(td.sym.nme), td.tsym.sourceErasedResult.bodyType)
+          val bodyBlock = (td.owner, Inheritance.findParentFinalize(td.tsym)) match
+            case (S(owner), S(parentFin)) =>
+              // Wrap the body in a `TryBlock` to ensure the parent's `finalize` is called.
+              // Notably, `findParentFinalize` finds the first concrete `finalize` implementation in its ancestors,
+              // and invocation to `Rsc.finalize` is skipped as it is a no-op.
+              val base = loweringCtx.superBases.getOrElse(owner,
+                lastWords("Superclass must be lowered before its members"))
+              val superCall = Call(
+                SuperSelect(owner.asThis, base, Value.Lit(Tree.StrLit(parentFin.nme))(N))(parentFin, N),
+                Nil ne_:: Nil
+              )(CallMetadata.mlsFunWithEffect, rsc = false, N)
+              TryBlock(rawBody, Assign.discard(superCall, End()), End())
+            case _ => rawBody
           reportAnnotations(td, td.extraAnnotations)
           val cfgOverride = definitionConfigOverride(td.extraAnnotations)
           FunDefn(td.owner, td.sym, td.tsym,
