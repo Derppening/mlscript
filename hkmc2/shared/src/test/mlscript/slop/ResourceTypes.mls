@@ -295,21 +295,23 @@ fun newDyn() = new! rsc C()
 //│ define newDyn⁰ as fun newDyn¹(): Unknown { return new C¹() }; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 
-:e
 class Q
-fun newRefined() = new rsc Q with {}
-//│ ╔══[COMPILATION ERROR] Resource instantiation with a refinement is not supported yet.
-//│ ║  l.+2: 	fun newRefined() = new rsc Q with {}
-//│ ╙──      	                       ^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define newRefined⁰ as fun newRefined¹(): Q⁰ {
-//│   let $anon;
-//│   define $anon as class $anon⁰ extends Q⁰ {};
-//│   return new $anon⁰()
-//│ };
-//│ define Q¹ as class Q⁰;
-//│ end
+//│ define Q⁰ as class Q¹; end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+:ge
+fun newRefined() = new rsc Q with {}
+//│ ╔══[COMPILATION ERROR] Cannot instantiate non-rsc class 'Q' as a resource
+//│ ║  l.+1: 	fun newRefined() = new rsc Q with {}
+//│ ║        	                   ^^^^^^^^^^^^^^^^^
+//│ ╟── Class 'Q' is defined here
+//│ ║  l.XX: 	class Q
+//│ ╙──      	^^^^^^^
+//│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
+//│ throw "This code cannot be run as its compilation yielded an error."
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :js
 rsc? class R()
@@ -392,10 +394,10 @@ fun newRefinedOutside() = rsc (new Q with {})
 //│ ║  l.+1: 	fun newRefinedOutside() = rsc (new Q with {})
 //│ ╙──      	                               ^^^^^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ define newRefinedOutside⁰ as fun newRefinedOutside¹(): Q⁰ {
+//│ define newRefinedOutside⁰ as fun newRefinedOutside¹(): Q¹ {
 //│   let $anon;
-//│   define $anon as class $anon¹ extends Q⁰ {};
-//│   return new $anon¹()
+//│   define $anon as class $anon⁰ extends Q¹ {};
+//│   return new $anon⁰()
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
@@ -628,7 +630,7 @@ fun takesRsc(x: rsc Anything): rsc Anything = x
 
 takesAny(Q)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
-//│ return takesAny¹(Q⁰)
+//│ return takesAny¹(Q¹)
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = class Q
 

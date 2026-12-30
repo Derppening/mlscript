@@ -433,11 +433,15 @@ final class Erasure(root: Statement, report: Raise)(using Config, Ctx, State):
               val key: ImplementationKey = if symbol.isPrivate then Left(symbol) else Right(MemberKey.symbol(member).getOrElse(name))
               key -> symbol
       )
+    val refinementClasses = statements.iterator.collect:
+      case New(_, _, S((sym, _))) => sym
+    .toSet
     statements.foreach:
       // A foreign declaration describes existing code, for which no class is generated.
       case cls: ClassLikeDef if !Inheritance.isExternal(cls) =>
         Inheritance.validateNestedDefinitions(cls, _.ext.flatMap(parentClass))
-        if State.runtimeSymbolsInitialized then
+        // Skip validating refinement classes - their resourceness is derived from the `new` expression.
+        if State.runtimeSymbolsInitialized && !cls.sym.asCls.exists(refinementClasses) then
           // Validates that `rsc?` classes only inherit from `rsc?` parents (and vice versa).
           cls.ext.foreach: extension =>
             parentClasses(extension).foreach(Inheritance.validateRscParent(cls, _, extension))

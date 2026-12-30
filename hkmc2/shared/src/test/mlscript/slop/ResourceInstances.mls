@@ -375,3 +375,106 @@ rsc? class DirectRscFin() {
 //│ };
 //│ end
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+
+// Anonymous subclasses (`new rsc Foo with { ... }` and `new mut rsc Foo with { ... }`):
+// start with refcount 1, chain `finalize()` to the parent, and respect `Object.freeze`.
+// Plain `new Foo with { ... }` on an `open rsc?` class stays non-resource (refcount 0).
+
+let anonLog = mut []
+//│ anonLog = []
+
+open rsc? class AnonBase(val tag: Str) {
+  open override fun finalize() =
+    anonLog.push("base:" + this.tag)
+    ()
+}
+
+val anonRsc: rsc AnonBase =
+  new rsc AnonBase("r1") with
+    override fun finalize() =
+      anonLog.push("anon:" + this.tag)
+      ()
+//│ anonRsc = $anon { tag: "r1" }
+
+val anonMutRsc: rsc AnonBase =
+  new mut rsc AnonBase("r2") with
+    mut val extra = 10
+    override fun finalize() =
+      anonLog.push("anonMut:" + this.tag)
+      ()
+//│ anonMutRsc = $anon { tag: "r2" }
+
+let anonPlain =
+  new AnonBase("p") with
+    override fun finalize() =
+      anonLog.push("anonPlain:" + this.tag)
+      ()
+//│ anonPlain = $anon { tag: "p" }
+
+:expect [1, true, 1, false, 0, true]
+[
+  anonRsc.__refcount,
+  Object.isFrozen(anonRsc),
+  anonMutRsc.__refcount,
+  Object.isFrozen(anonMutRsc),
+  anonPlain.__refcount,
+  Object.isFrozen(anonPlain),
+]
+//│ = [1, true, 1, false, 0, true]
+
+anonRsc.__refcount_decr()
+anonMutRsc.__refcount_decr()
+anonPlain.__refcount_decr()
+
+:expect [0, 0, 0, ["anon:r1", "base:r1", "anonMut:r2", "base:r2"]]
+[anonRsc.__refcount, anonMutRsc.__refcount, anonPlain.__refcount, anonLog]
+//│ = [0, 0, 0, ["anon:r1", "base:r1", "anonMut:r2", "base:r2"]]
+
+// Anonymous `new rsc` emits `static [runtime.rscMarker] = true` directly and constructs
+// with plain `new $anon()` (no twin, no `runtime.newRsc`).
+
+:sjs
+fun mkAnonRsc(): rsc AnonBase =
+  new rsc AnonBase("js") with
+    val k = 1
+//│ ————————————| JS (unsanitized) |————————————————————————————————————————————————————————————————————
+//│ let mkAnonRsc;
+//│ mkAnonRsc = function mkAnonRsc() {
+//│   let $anon7;
+//│   (class $anon6 extends AnonBase1.class {
+//│     static {
+//│       $anon7 = this
+//│     }
+//│     constructor() {
+//│       super("js");
+//│       this.k = 1;
+//│     }
+//│     toString() { return runtime.render(this); }
+//│     static [definitionMetadata] = ["class", "$anon"];
+//│     static [runtime.rscMarker] = true;
+//│   });
+//│   return globalThis.Object.freeze(new $anon7())
+//│ };
+//│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
+
+// Non-`rsc?` parents and `new rsc?` refinements are still rejected.
+
+open class PlainAnonBase()
+
+:ge
+new rsc PlainAnonBase() with {}
+//│ ╔══[COMPILATION ERROR] Cannot instantiate non-rsc class 'PlainAnonBase' as a resource
+//│ ║  l.+1: 	new rsc PlainAnonBase() with {}
+//│ ║        	^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ╟── Class 'PlainAnonBase' is defined here
+//│ ║  l.XX: 	open class PlainAnonBase()
+//│ ╙──      	^^^^^^^^^^^^^^^^^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:e
+new rsc? AnonBase("bad") with {}
+//│ ╔══[COMPILATION ERROR] This value cannot be 'rsc?': it either is a resource or is not.
+//│ ║  l.+1: 	new rsc? AnonBase("bad") with {}
+//│ ╙──      	    ^^^^
+//│ = $anon { tag: "bad" }

@@ -540,7 +540,9 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       case DynSelectKind.Member(_) | DynSelectKind.Unknown => doc"${resultQual(qual)}[${result(fld)}]"
     case inst @ Instantiate(cls, argss) =>
       val inner =
-        if inst.rsc then
+        // * Anonymous refinements with `new rsc` are always instantiated as resources, so they can be emitted directly
+        // * as `new`.
+        if inst.rsc && !cls.classSymbol.exists(_.irClsLikeDefn.exists(d => isDirectRscClass(d.annotations))) then
           assert(argss.sizeCompare(1) <= 0,
             s"JSBuilder: expected at most one argument list for rsc instantiation after flattening")
           val args = argss.headOption.getOrElse(Nil)
@@ -644,6 +646,14 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
       unapplyImpl(b, Nil, N, N) match
         case Some(value) if value._2.length > 1 => S(value)
         case _ => N
+  
+  /** Whether the class with the given annotations is always instantiated as a resource class.
+    *
+    * Returns `true` for anonymous refinements instantiated with `new rsc`.
+    */
+  private def isDirectRscClass(annots: Ls[Annot]): Bool = annots.exists:
+    case Annot.Resource(S(true)) => true
+    case _ => false
   
   def returningTerm(t: Block, endSemi: Bool)(using Raise, Scope): Document =
     def mkSemi = if endSemi then ";" else ""
@@ -945,6 +955,8 @@ class JSBuilder(p: Program)(using Config, TL, State, Ctx, Raise):
                   }];"""
                 } :: {
                   isym match
+                  case _ if isDirectRscClass(clsDef.annotations) =>
+                    doc" # static [$runtimeVar.rscMarker] = true;"
                   case clsSym: ClassSymbol
                       if !Inheritance.hasModifier(clsDef.annotations, syntax.Keyword.`abstract`)
                       && Inheritance.isRscCapable(clsSym) =>

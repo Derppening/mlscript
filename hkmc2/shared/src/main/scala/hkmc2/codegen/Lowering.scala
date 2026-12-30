@@ -1786,22 +1786,19 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using Erasu
         case Mut(nwtrm @ New(c, a, r)) => (true, c, a, r, nwtrm)
         case _ => spuriousWarning
       // * The elaborator records the modifier of `new rsc C(...)` as an annotation on the `new` term, and rejects it
-      // * on `new!` and on a refined instantiation, as well as `rsc?` on any instantiation.
+      // * on `new!`, as well as `rsc?` on any instantiation.
       val (rscAnnots, instAnnots) = annots.partition:
         case Annot.Resource(_) => true
         case _ => false
       val rscAnnotsWellFormed = rscAnnots.forall:
-        case Annot.Resource(S(true)) => nw match
-          case New(_, _, N) | Mut(New(_, _, N)) => true
-          case _ => false
+        case Annot.Resource(S(true)) => true
         case _ => false
-      softAssert(rscAnnotsWellFormed, "only an unrefined `new` can be a resource, and it cannot be `rsc?`")
+      softAssert(rscAnnotsWellFormed, "a `new` cannot be `rsc?`")
       val rsc = rscAnnots.nonEmpty
       classOf(cls, nwtrm): (sr, params) =>
         rft match
         case N => lowerMultiInstantiate(mut, rsc, sr, params, as, instAnnots, trm.toLoc)(k)
         case S((isym, rft)) =>
-          softAssert(!rsc, "a refined instantiation cannot be a resource")
           val sym = isym.bms.get
           loweringCtx.collectScopedSym(sym)
           withClassParent(sr): parent =>
@@ -1809,10 +1806,14 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using Erasu
               val clsDef = LoweringCtx.withSuperBase(isym, parent).givenIn:
                 val (mtds, publicFlds, privateFlds, ctor) = gatherMembers(rft)
                 val pctor = parentConstructor(params, as, nw.toLoc)
+                val clsAnnots = if rsc then Annot.Modifier(Keyword.`rsc`)(trm.toLoc) :: Nil else Nil
                 ClsLikeDefn(N, isym, sym, N, syntax.Cls, N, Nil, S(parent),
-                  mtds, privateFlds, publicFlds, pctor, ctor, N, N, N, keys)(N, Nil)
+                  mtds, privateFlds, publicFlds, pctor, ctor, N, N, N, keys)(N, clsAnnots)
               val inner = new New(resolvedMemberRef(sym, isym), Nil, N)(FlowSymbol.neww(), N)
-              Define(clsDef, term_nonTail(if mut then Mut(inner) else inner)(k))
+              val instTerm = if mut then Mut(inner) else inner
+              Define(clsDef, term_nonTail(
+                if rsc then Annotated(Annot.Modifier(Keyword.`rsc`)(trm.toLoc), instTerm) else instTerm
+              )(k))
       
     case Try(sub, finallyDo) =>
       val l = loweringCtx.registerTempSymbol(S(sub), erasedType = N)
@@ -2437,7 +2438,7 @@ class Lowering()(using Config, TL, Raise, State, Ctx, SymbolPrinter)(using Erasu
         // * A call to a built-in symbol is never partial, and is lowered without `lowerMultiCall`.
         case st.App(BuiltinRef(_), _) => raise(Annot.Resource.notPartial(receiver.toLoc, calleeKnown = true))
         // * Whether a call is a partial application is only known once its callee is lowered (see `lowerMultiCall`).
-        case New(_, _, N) | Mut(New(_, _, N)) | st.Lam(_, _) | st.App(_, _) => ()
+        case _: New | Mut(_: New) | _: st.Lam | _: st.App => ()
         case ref: (st.MemberRef | st.Super)
         if ref.resolvedTargets.distinct.foldSingleton(_ => false)(rscExpandable(_).isDefined) => ()
         // * Only references: `ref` does not receive the annotations of a resolved selection.

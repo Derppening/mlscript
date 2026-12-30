@@ -1124,8 +1124,6 @@ extends Importer:
     case _ if kw == Keyword.`rsc?` =>
       raise(Annot.Resource.maybeRscOnVal(kwLoc))
       inst
-    case Term.New(_, _, S(_)) | Term.Mut(Term.New(_, _, S(_))) =>
-      reject(msg"Resource instantiation with a refinement is not supported yet.")
     // * The modifier wraps the instantiation in an annotation, just as it wraps a type.
     case _ => Term.Annotated(Annot.Modifier(kw)(kwLoc), inst)
   
