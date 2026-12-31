@@ -525,7 +525,9 @@ These are the only expressions a modifier applies to: written on any other one, 
 This includes a call that is not known to leave some of its callee's parameter lists unapplied (such as `add(1)(2)`,
 or `f(1)` where `f` is a parameter), an instantiation (whose modifier goes inside the `new`, see *Instantiation*) and
 a reference or selection (such as `M.add` or `obj.method`) that does not resolve to a non-`declare` `fun` with
-parameter lists. Staged modules and function-to-class conversion currently reject resource partial applications.
+parameter lists. Staged modules reject resource partial applications, and function-to-class conversion (`:ftc`)
+currently rejects all resource function values. On JavaScript without `:ftc`, resource function values are not yet
+reference-counted and emit a compilation warning.
 
 Note that marking lambdas, calls or references as `rsc?` is a compilation error -
 lambdas, partially applied calls and references to `fun`s with parameter lists create function values and therefore
@@ -898,6 +900,38 @@ external subclasses and direct construction with `new`. A subclass of the enclos
 cannot replace the object itself.
 The compiler rejects `open` on patterns.
 
+### Resource Classes
+
+Under new resolution, a class opts in to resource instantiation (`new rsc`) with the `rsc?` modifier, which may appear
+in any order with `open`, `abstract`, `data`, `private`, and `public`:
+
+```mlscript
+rsc? class Handle(val fd: Int) with
+  override fun finalize() = close(fd)
+
+open rsc? class BaseResource()
+rsc? class SubResource() extends BaseResource()
+```
+
+- `rsc? class Foo` without an explicit parent extends `Runtime.Rsc` (imported from `Runtime.mls`).
+- `rsc?` is valid only on classes (`rsc? declare class`, `object`, `module`, and `pattern` are rejected). Writing
+  `rsc class Foo` without `?` is a compile error. The WebAssembly backend does not support `rsc?` classes yet.
+- A `rsc?` class may only extend `Runtime.Rsc` or another `rsc?` class (never a plain or external class). Conversely,
+  any class extending `Runtime.Rsc` or a `rsc?` class must also be declared `rsc?`—except anonymous refinements
+  (`new rsc Foo with { ... }`), which inherit resource capability without repeating `rsc?`. Objects cannot extend a
+  `rsc?` class.
+- `Runtime.Rsc` holds an internal reference count (`0` for plain `new`, `1` for `new rsc` from the start of
+  construction) and exposes temporary reference-counting operations until automatic RC insertion is implemented:
+  - `fun __refcount: Int` — current count (`0` for non-resources, `>= 1` for live resources).
+  - `fun __refcount_incr(): ()` / `fun __refcount_incr_by(n: Int): ()` — no-op at count `0` or `n === 0`; throws
+    `Error` on negative `n` or overflow past `Rsc.maxRefcount` (`0x3FFF_FFFF`).
+  - `fun __refcount_decr(): ()` — no-op at count `0`; decrements the count and, on `1 -> 0`, calls `this.finalize()`
+    with `this.__refcount === 0`.
+- `Runtime.Rsc` defines `open fun finalize(): () = ()`. Subclasses override it using normal `override` / `open override`
+  rules (omitting `open` on an `open` or `abstract` class emits a warning). Manual calls to `finalize()`—including
+  `super.finalize()`—are compile errors; the compiler automatically chains parent finalizers in a `try ... finally`
+  block so child cleanup runs before parent cleanup even on early `return` or thrown exceptions.
+
 ### Covariant/Contravariant Type Parameters
 
 ```mlscript
@@ -908,15 +942,20 @@ abstract class Consumer[in T]    // contravariant
 ### Instantiation
 
 ```mlscript
-new Foo          // create (static class required)
-new Foo()        // with empty args
-new Foo(1, 2)    // with args
-new mut Foo      // mutable instance (not frozen)
-new rsc Foo      // resource instance
-new mut rsc Foo  // modifiers come right after `new`, `mut` first
-new! c           // dynamic instantiation (class value at runtime)
-new Foo(...xs)   // spread args
+new Foo               // create (static class required)
+new Foo()             // with empty args
+new Foo(1, 2)         // with args
+new mut Foo           // mutable instance (not frozen)
+new rsc Foo           // resource instance (`Foo` must be a `rsc?` class; `__refcount == 1`)
+new mut rsc Foo       // modifiers come right after `new`, `mut` first
+new rsc Foo with {}   // anonymous resource subclass (no need to repeat `rsc?`)
+new! c                // dynamic instantiation (class value at runtime)
+new Foo(...xs)        // spread args
 ```
+
+Under new resolution, `new rsc` (and `new mut rsc`) requires a resource-capable (`rsc?`) class and initializes
+`__refcount` to `1` before constructor bodies run (plain `new` initializes `__refcount` to `0`). `new rsc` is not
+supported under legacy resolution or with `new!`.
 
 `new mut` creates an unfrozen instance, but writes to non-`mut` `val` fields
 require an explicit annotation on each assignment:
@@ -3340,11 +3379,17 @@ that refers to `read` cannot make use of that declaration. In `f(...xs, x)`, the
 `x`. It does not check the individual elements supplied by `...xs` because their resource qualifiers
 are unavailable after erasure.
 
-A modifier is rejected inside an intersection, inside the parameters of a function type, and on a definition.
+With new resolution, nominal types that cannot be resources—classes, objects, or modules that are neither `Runtime.Rsc`,
+a descendant of it, nor an ancestor such as `Object` or `Any`—are rejected under `rsc` and warned under `rsc?` (just
+like primitive types). Inside a class body, `this` has `rsc?` type only on resource-capable classes and is non-resource
+on ordinary classes.
+
+A modifier is rejected inside an intersection, inside the parameters of a function type, and on definitions other than
+`rsc? class`.
 ```mlscript
 fun f(x: (rsc Foo) & Bar): Int = 0  // error: write `rsc (Foo & Bar)` instead
 fun g(h: (rsc Foo) -> Bar): Int = 0 // error: not supported yet
-rsc class Baz                       // error: use `new rsc Baz` to create a resource instance
+rsc class Baz                       // error: use `rsc?` rather than `rsc` to declare a resource-capable class
 ```
 
 A modifier may be written on a use of a type parameter, but not on its declaration:
@@ -4195,7 +4240,7 @@ stmt      ::= def | expr | import | open
 def       ::= val_def | fun_def | class_def | obj_def | mod_def | type_def | pattern_def | decl
 val_def   ::= ['mut'] 'val' name ['=' expr]
 fun_def   ::= 'fun' [annot] ['(' op ')'] name params* [':' type] '=' expr
-class_def ::= ['abstract'|'data'] 'class' name typarams? params* ['extends' ...] ['with' block]
+class_def ::= ['open'|'abstract'|'data'|'rsc?']* 'class' name typarams? params* ['extends' ...] ['with' block]
 obj_def   ::= 'object' name ['extends' ...] ['with' block]
 mod_def   ::= 'module' name ['with' block | '...']
 type_def  ::= 'type' name typarams? '=' type
