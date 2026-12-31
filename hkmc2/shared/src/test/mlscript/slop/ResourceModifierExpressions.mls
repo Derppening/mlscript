@@ -142,3 +142,41 @@ addLater(1)(2)
 //│ ║  l.+2: 	fun addLater(x: Int): rsc (Int -> Int) = rsc add(x)
 //│ ╙──      	                                             ^^^^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+// Function-to-class conversion also rejects resource lambdas, function references, and method selections.
+:ge
+:ftc
+fun mkRscLam(): rsc (Int -> Int) = rsc (x => x)
+//│ ╔══[COMPILATION ERROR] Function-to-class conversion does not support resource function values yet.
+//│ ║  l.+1: 	fun mkRscLam(): rsc (Int -> Int) = rsc (x => x)
+//│ ╙──      	                                        ^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:ge
+:ftc
+fun inc(x: Int): Int = x + 1
+fun mkRscRef(): rsc (Int -> Int) = rsc inc
+//│ ╔══[COMPILATION ERROR] Function-to-class conversion does not support resource function values yet.
+//│ ║  l.+2: 	fun mkRscRef(): rsc (Int -> Int) = rsc inc
+//│ ╙──      	                                       ^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+:ge
+:ftc
+class Box(val n: Int) with
+  fun get(x: Int): Int = n + x
+fun mkRscMethod(b: Box): rsc (Int -> Int) = rsc b.get
+//│ ╔══[COMPILATION ERROR] Function-to-class conversion does not support resource function values yet.
+//│ ║  l.+3: 	fun mkRscMethod(b: Box): rsc (Int -> Int) = rsc b.get
+//│ ╙──      	                                                ^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
+
+// Under `:lift :ftc`, a capturing resource lambda reports a single error at the lambda.
+:ge
+:lift
+:ftc
+fun mkLiftedRscLam(y: Int): rsc (Int -> Int) = rsc (x => x + y)
+//│ ╔══[COMPILATION ERROR] Function-to-class conversion does not support resource function values yet.
+//│ ║  l.+1: 	fun mkLiftedRscLam(y: Int): rsc (Int -> Int) = rsc (x => x + y)
+//│ ╙──      	                                                    ^^^^^^^^^^
+//│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.

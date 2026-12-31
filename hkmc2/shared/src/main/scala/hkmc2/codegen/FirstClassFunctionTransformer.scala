@@ -8,7 +8,7 @@ import syntax.Tree
 import semantics.Elaborator.{ctx, State}
 import hkmc2.Message.MessageContext
 
-import collection.mutable.HashMap
+import collection.mutable.{HashMap, HashSet}
 
 
 class FirstClassFunctionTransformer
@@ -28,10 +28,22 @@ class FirstClassFunctionTransformer
   /** Collects function definitions and checks that calls and member selections can be converted to function objects. */
   private def prepare(block: Block): Bool =
     var valid = true
+    val reportedRscLocs = HashSet.empty[Loc]
     new BlockTraverser:
       applyBlock(block)
       override def applyFunDefn(fun: FunDefn) =
         funDefns += (fun.sym -> fun)
+        if fun.rsc then
+          valid = false
+          val loc = fun.annotations.collectFirst:
+            case a @ Annot.Resource(S(true)) => a.toLoc
+          .flatten
+          // Lifting a capturing resource lambda copies `@rsc` onto both the lifted implementation and its
+          // partial-application wrapper with the same location.
+          // Deduplicate the error so that is it only reported once.
+          if loc.forall(reportedRscLocs.add) then
+            raise(ErrorReport(msg"Function-to-class conversion does not support resource function values yet."
+              -> loc :: Nil, source = Diagnostic.Source.Compilation))
         super.applyFunDefn(fun)
       override def applyResult(r: Result): Unit =
         // A curried function returns the same wrapper to every caller. Its signature cannot
@@ -39,8 +51,14 @@ class FirstClassFunctionTransformer
         r match
           case call: Call if call.rsc =>
             valid = false
-            raise(ErrorReport(msg"Function-to-class conversion does not support resource partial applications."
-              -> call.toLoc :: Nil, source = Diagnostic.Source.Compilation))
+            // Skip the synthetic partial application emitted by `Lifter` for a capturing
+            // resource lambda, whose definition was already rejected above.
+            val isLiftedRscLambda = call.fun match
+              case Value.MemberRef(l, _) => funDefns.get(l).exists(_.rsc)
+              case _ => false
+            if !isLiftedRscLambda then
+              raise(ErrorReport(msg"Function-to-class conversion does not support resource partial applications."
+                -> call.toLoc :: Nil, source = Diagnostic.Source.Compilation))
           case _ => ()
         super.applyResult(r)
       override def applyPath(p: Path): Unit =
@@ -94,21 +112,20 @@ class FirstClassFunctionTransformer
         case td @ TermDefinition(k = syntax.Fun) => td.physicalParams.isEmpty
         case _ => false
   
-  /** Wraps the function `p` refers to into a function object, which is a resource iff `rsc`. */
-  private def etaExpandPath(p: Path, params: LoweredParamList, rsc: Bool)(k: Path => Block): Block =
+  /** Wraps the function `p` refers to into a non-resource function object. */
+  private def etaExpandPath(p: Path, params: LoweredParamList)(k: Path => Block): Block =
     val clsDef = generateFCFunctionClass(p, params)
-    // * The wrapper captures what `p` does, so it is a resource iff `p` is. Only a lifted resource lambda carries
-    // * `rsc`; every other function value is a non-resource.
-    val tmp = TempSymbol(None, initErasedType = S(ErasedType.ValueLike(rsc = S(rsc), clsDef.isym.asClsOrMod.get)))
+    val tmp = TempSymbol(None, initErasedType = S(ErasedType.ValueLike(rsc = S(false), clsDef.isym.asClsOrMod.get)))
     val cls = clsDef.sym.asMemberRef(clsDef.isym)
-    Scoped(Set(clsDef.sym, tmp), Define(clsDef, Assign(tmp, Instantiate(cls, Nil :: Nil)(InstantiateMetadata.empty, mut = false, rsc, p.toLoc), k(tmp.asSimpleRef.withLoc(p.toLoc)))))
+    Scoped(Set(clsDef.sym, tmp), Define(clsDef, Assign(tmp, Instantiate(cls, Nil :: Nil)(InstantiateMetadata.empty, mut = false, rsc = false, p.toLoc), k(tmp.asSimpleRef.withLoc(p.toLoc)))))
   
   override def applyPath(p: Path)(k: Path => Block): Block = p match
     case ref @ Value.MemberRef(l, disamb) => disamb match
       case s: TermSymbol if s.k is syntax.Fun =>
         if isGetter(l) then k(p)
-        else etaExpandPath(ref, getParamList(l).getOrElse(lastWords(s"Cannot get ${l.nme}'s parameter list.")),
-          funDefns.get(l).exists(_.rsc))(k)
+        else
+          softAssert(!funDefns.get(l).exists(_.rsc), s"Resource function '${l.nme}' should have been rejected in prepare")
+          etaExpandPath(ref, getParamList(l).getOrElse(lastWords(s"Cannot get ${l.nme}'s parameter list.")))(k)
       case _ => k(p)
     case sel: Select => sel.symbol match
       case Some(s: TermSymbol) if (s.k is syntax.Fun) => etaExpandMethod(sel, s)(k)
@@ -134,7 +151,8 @@ class FirstClassFunctionTransformer
             -> p.toLoc :: Nil,
             source = Diagnostic.Source.Compilation)
         LoweredParamList.plain(Nil)(N)
-      etaExpandPath(p, params, s.irFunDefn.exists(_.rsc))(k)
+      softAssert(!s.irFunDefn.exists(_.rsc), s"Resource method '${s.nme}' should have been rejected in prepare")
+      etaExpandPath(p, params)(k)
   
   /** A resolved function member is called directly; any other term member holds a function object. */
   private def resolvedCallee(fun: Path, s: TermSymbol): Path =
