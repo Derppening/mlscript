@@ -8,7 +8,7 @@ import syntax.Tree
 import semantics.Elaborator.{ctx, State}
 import hkmc2.Message.MessageContext
 
-import collection.mutable.{HashMap, HashSet}
+import collection.mutable.HashMap
 
 
 class FirstClassFunctionTransformer
@@ -28,39 +28,23 @@ class FirstClassFunctionTransformer
   /** Collects function definitions and checks that calls and member selections can be converted to function objects. */
   private def prepare(block: Block): Bool =
     var valid = true
-    val reportedRscLocs = HashSet.empty[Loc]
+    CompilationPipeline.visitRscFunctionValues(block)(
+      onFunDefn = (_, loc) =>
+        valid = false
+        raise(ErrorReport(msg"Function-to-class conversion does not support resource function values yet."
+          -> loc :: Nil, source = Diagnostic.Source.Compilation)),
+      // A curried function returns the same wrapper to every caller. Its signature cannot
+      // tell that a particular partial application requested a resource wrapper.
+      onPartialCall = call =>
+        valid = false
+        raise(ErrorReport(msg"Function-to-class conversion does not support resource partial applications."
+          -> call.toLoc :: Nil, source = Diagnostic.Source.Compilation)),
+    )
     new BlockTraverser:
       applyBlock(block)
       override def applyFunDefn(fun: FunDefn) =
         funDefns += (fun.sym -> fun)
-        if fun.rsc then
-          valid = false
-          val loc = fun.annotations.collectFirst:
-            case a @ Annot.Resource(S(true)) => a.toLoc
-          .flatten
-          // Lifting a capturing resource lambda copies `@rsc` onto both the lifted implementation and its
-          // partial-application wrapper with the same location.
-          // Deduplicate the error so that is it only reported once.
-          if loc.forall(reportedRscLocs.add) then
-            raise(ErrorReport(msg"Function-to-class conversion does not support resource function values yet."
-              -> loc :: Nil, source = Diagnostic.Source.Compilation))
         super.applyFunDefn(fun)
-      override def applyResult(r: Result): Unit =
-        // A curried function returns the same wrapper to every caller. Its signature cannot
-        // tell that a particular partial application requested a resource wrapper.
-        r match
-          case call: Call if call.rsc =>
-            valid = false
-            // Skip the synthetic partial application emitted by `Lifter` for a capturing
-            // resource lambda, whose definition was already rejected above.
-            val isLiftedRscLambda = call.fun match
-              case Value.MemberRef(l, _) => funDefns.get(l).exists(_.rsc)
-              case _ => false
-            if !isLiftedRscLambda then
-              raise(ErrorReport(msg"Function-to-class conversion does not support resource partial applications."
-                -> call.toLoc :: Nil, source = Diagnostic.Source.Compilation))
-          case _ => ()
-        super.applyResult(r)
       override def applyPath(p: Path): Unit =
         p.targetSymbol.flatMap(structuralMethod).foreach: field =>
           valid = false

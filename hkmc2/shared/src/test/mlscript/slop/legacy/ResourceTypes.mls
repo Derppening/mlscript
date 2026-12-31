@@ -481,7 +481,11 @@ fun partialIntoPlain(a) = usePlainFn(curried(a))
 
 // A lambda states its resource-ness with a modifier. Without one, it is not a resource, and `rsc?` on it is a compilation error.
 
+:w
 fun rscLam() = useRscFn(rsc (x => x))
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	fun rscLam() = useRscFn(rsc (x => x))
+//│ ╙──      	                             ^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define rscLam⁰ as fun rscLam¹(): ? {
 //│   let lambda;
@@ -491,7 +495,11 @@ fun rscLam() = useRscFn(rsc (x => x))
 //│ };
 //│ end
 
+:w
 fun rscLamReturned() = rsc (x => x)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	fun rscLamReturned() = rsc (x => x)
+//│ ╙──      	                            ^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define rscLamReturned⁰ as fun rscLamReturned¹(): ? {
 //│   let lambda;
@@ -517,8 +525,12 @@ fun plainLamIntoRsc() = useRscFn(x => x)
 //│ end
 
 :ge
+:w
 fun rscLamIntoPlain() = usePlainFn(rsc (x => x))
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Function' at an unrelated type 'Function'
+//│ ║  l.+1: 	fun rscLamIntoPlain() = usePlainFn(rsc (x => x))
+//│ ╙──      	                                        ^^^^^^
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
 //│ ║  l.+1: 	fun rscLamIntoPlain() = usePlainFn(rsc (x => x))
 //│ ╙──      	                                        ^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
@@ -549,7 +561,11 @@ fun maybeLam() = rsc? (x => x)
 // A partial application states its resource-ness with a modifier, like a lambda. The modifier has no effect and is an
 // error on a call that is not known to leave some parameter lists unapplied.
 
+:w
 fun rscPartialIntoRsc(a) = useRscFn(rsc curried(a))
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	fun rscPartialIntoRsc(a) = useRscFn(rsc curried(a))
+//│ ╙──      	                                        ^^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define rscPartialIntoRsc⁰ as fun rscPartialIntoRsc¹(a: ?): ? {
 //│   let tmp: rsc Function⁰;
@@ -559,8 +575,12 @@ fun rscPartialIntoRsc(a) = useRscFn(rsc curried(a))
 //│ end
 
 :ge
+:w
 fun rscPartialIntoPlain(a) = usePlainFn(rsc curried(a))
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Function' at an unrelated type 'Function'
+//│ ║  l.+1: 	fun rscPartialIntoPlain(a) = usePlainFn(rsc curried(a))
+//│ ╙──      	                                            ^^^^^^^^^^
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
 //│ ║  l.+1: 	fun rscPartialIntoPlain(a) = usePlainFn(rsc curried(a))
 //│ ╙──      	                                            ^^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
@@ -604,9 +624,13 @@ fun rscUnknownCallee(h, a) = rsc h(a)
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define rscUnknownCallee⁰ as fun rscUnknownCallee¹(h: ?, a: ?): ? { return h(a) }; end
 
+:w
 fun rscPartialApplied(a) =
   let p = rsc curried(a)
   p(a)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+2: 	  let p = rsc curried(a)
+//│ ╙──      	              ^^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define rscPartialApplied⁰ as fun rscPartialApplied¹(a: ?): ? {
 //│   let p: ?;

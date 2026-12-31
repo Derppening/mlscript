@@ -4,11 +4,15 @@
 
 // The reflected call has no resource flag. Staging must diagnose a resource partial application.
 :ge
+:w
 fun sum(x: Int)(y: Int): Int = x + y
 staged module ResourceStage with
   fun plain(x: Int): Int -> Int = sum(x)
   fun resource(x: Int): rsc (Int -> Int) = rsc sum(x)
 //│ ╔══[COMPILATION ERROR] Resource partial applications are not supported in staged modules.
+//│ ║  l.+4: 	  fun resource(x: Int): rsc (Int -> Int) = rsc sum(x)
+//│ ╙──      	                                               ^^^^^^
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
 //│ ║  l.+4: 	  fun resource(x: Int): rsc (Int -> Int) = rsc sum(x)
 //│ ╙──      	                                               ^^^^^^
 //│ > fun ctor_() = ()

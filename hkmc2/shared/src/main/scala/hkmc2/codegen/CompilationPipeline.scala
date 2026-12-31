@@ -5,9 +5,13 @@ import hkmc2.utils.*, shorthands.*
 import utils.*
 
 import hkmc2.Config
+import hkmc2.Message.MessageContext
+import hkmc2.semantics.{Annot, BlockMemberSymbol}
 import hkmc2.semantics.Elaborator.{Ctx, State}
 import hkmc2.semantics.SymbolPrinter
 import hkmc2.utils.TL
+
+import scala.collection.mutable.HashSet
 
 class CompilationPipeline(using Config, Raise, State, Ctx, SymbolPrinter):
   
@@ -72,6 +76,17 @@ class CompilationPipeline(using Config, Raise, State, Ctx, SymbolPrinter):
       else prog
     runPass("ClassParamFlattener")(ClassParamFlattener.apply)
     runPass("ReflectionInstrumenter")(ReflectionInstrumenter(using summon).apply)
+    if !config.funcToCls && config.target.isInstanceOf[CompilationTarget.JS] then
+      CompilationPipeline.visitRscFunctionValues(result.main)(
+        onFunDefn = (_, loc) =>
+          raise(WarningReport(
+            msg"Reference counting for resource function values is not implemented yet." -> loc :: Nil,
+            source = Diagnostic.Source.Compilation)),
+        onPartialCall = call =>
+          raise(WarningReport(
+            msg"Reference counting for resource function values is not implemented yet." -> call.toLoc :: Nil,
+            source = Diagnostic.Source.Compilation)),
+      )
     preOptimizeHook(result)
     
     // * We run this pass here first, before inlining so that the @tailrec/@tailcall annotations
@@ -104,3 +119,42 @@ class CompilationPipeline(using Config, Raise, State, Ctx, SymbolPrinter):
     runPass("BlockSimplifier 2")(simplifier.apply)
     
     result
+
+
+object CompilationPipeline:
+  /** Visits each source-level resource function value (`FunDefn` with `@rsc`) and
+    * resource partial application (`Call` with `call.rsc`) in `block`, deduplicating
+    * the lifted implementation/wrapper pair and synthetic call emitted by `Lifter`.
+    */
+  def visitRscFunctionValues(block: Block)(
+    onFunDefn: (FunDefn, Opt[Loc]) => Unit,
+    onPartialCall: Call => Unit,
+  ): Unit =
+    val rscFunSyms = HashSet.empty[BlockMemberSymbol]
+    val reportedRscLocs = HashSet.empty[Loc]
+    new BlockTraverser:
+      applyBlock(block)
+      override def applyFunDefn(fun: FunDefn) =
+        if fun.rsc then
+          rscFunSyms += fun.sym
+          val loc = fun.annotations.collectFirst:
+            case a @ Annot.Resource(S(true)) => a.toLoc
+          .flatten
+          // Lifting a capturing resource lambda copies `@rsc` onto both the lifted implementation and its
+          // partial-application wrapper with the same location.
+          // Only run `onFunDefn` once for source lambda by deduplicating on the location of the lambda.
+          if loc.forall(reportedRscLocs.add) then
+            onFunDefn(fun, loc)
+        super.applyFunDefn(fun)
+      override def applyResult(r: Result): Unit =
+        r match
+          case call: Call if call.rsc =>
+            // Skip the synthetic partial application emitted by `Lifter` for a capturing resource lambda, whose
+            // definition was already visited above.
+            val isLiftedRscLambda = call.fun match
+              case Value.MemberRef(l, _) => rscFunSyms.contains(l)
+              case _ => false
+            if !isLiftedRscLambda then
+              onPartialCall(call)
+          case _ => ()
+        super.applyResult(r)

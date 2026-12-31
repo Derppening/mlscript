@@ -72,7 +72,11 @@ class E(val k) with
 let e = E(1)
 //│ e = E(1)
 
+:w
 rsc curried(1)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	rsc curried(1)
+//│ ╙──      	    ^^^^^^^^^^
 //│ = fun
 
 :e

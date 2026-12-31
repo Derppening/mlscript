@@ -478,3 +478,39 @@ new rsc? AnonBase("bad") with {}
 //│ ║  l.+1: 	new rsc? AnonBase("bad") with {}
 //│ ╙──      	    ^^^^
 //│ = $anon { tag: "bad" }
+
+// Resource function values are not yet reference-counted on JS (R12).
+// FIXME: once `RscFunction` is implemented, these should be `Runtime.Rsc` instances with `__refcount == 1`.
+
+fun rscFnId(x: Int): Int = x
+fun rscFnAdd(x: Int)(y: Int): Int = x + y
+
+:w
+:fixme
+:expect [false, false, false]
+val rscLam: rsc (Int -> Int) = rsc (x => x)
+val rscRef: rsc (Int -> Int) = rsc rscFnId
+val rscPart: rsc (Int -> Int) = rsc rscFnAdd(1)
+[rscLam is Runtime.Rsc, rscRef is Runtime.Rsc, rscPart is Runtime.Rsc]
+//│ ╔══[INTERNAL ERROR] A value of type 'rsc Function' was expected to have type 'Function'
+//│ ║  l.+4: 	[rscLam is Runtime.Rsc, rscRef is Runtime.Rsc, rscPart is Runtime.Rsc]
+//│ ╙──      	 ^^^^^^
+//│ ╔══[INTERNAL ERROR] A value of type 'rsc Function' was expected to have type 'Function'
+//│ ║  l.+4: 	[rscLam is Runtime.Rsc, rscRef is Runtime.Rsc, rscPart is Runtime.Rsc]
+//│ ╙──      	                        ^^^^^^
+//│ ╔══[INTERNAL ERROR] A value of type 'rsc Function' was expected to have type 'Function'
+//│ ║  l.+4: 	[rscLam is Runtime.Rsc, rscRef is Runtime.Rsc, rscPart is Runtime.Rsc]
+//│ ╙──      	                                               ^^^^^^^
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	val rscLam: rsc (Int -> Int) = rsc (x => x)
+//│ ╙──      	                                    ^^^^^^
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+2: 	val rscRef: rsc (Int -> Int) = rsc rscFnId
+//│ ╙──      	                                   ^^^^^^^
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+3: 	val rscPart: rsc (Int -> Int) = rsc rscFnAdd(1)
+//│ ╙──      	                                    ^^^^^^^^^^^
+//│ = [false, false, false]
+//│ rscLam = fun
+//│ rscPart = fun
+//│ rscRef = fun

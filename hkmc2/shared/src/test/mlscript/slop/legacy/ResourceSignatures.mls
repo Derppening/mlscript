@@ -63,8 +63,12 @@ first(3)(4)
 //│ = 7
 
 // Modifiers on a returned function value are kept after consuming the definition's arrows.
+:w
 fun makeResource: Int -> rsc (Int -> Int)
 fun makeResource(x) = rsc (y => x + y)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+2: 	fun makeResource(x) = rsc (y => x + y)
+//│ ╙──      	                           ^^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define makeResource⁰ as fun makeResource¹(x: ?): rsc Function⁰ {
 //│   let lambda;
@@ -92,10 +96,14 @@ fun rest(...values: rsc? Array[Cell]) = values
 // which must stay a resource.
 :lift
 :js
+:w
 :expect 3
 fun takesResource(f: rsc (Int -> Int)): Int = f(1)
 fun capturing(y: Int): Int = takesResource(rsc (x => x + y))
 capturing(2)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+2: 	fun capturing(y: Int): Int = takesResource(rsc (x => x + y))
+//│ ╙──      	                                                ^^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let lambda, lambda$;
 //│ @inline @rsc

@@ -108,7 +108,11 @@ fun usePlain(f: (C) -> C) = f
 //│ ╙──      	                              ^
 
 :sir
+:w
 rsc g
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	rsc g
+//│ ╙──      	    ^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private @rsc
@@ -119,23 +123,39 @@ rsc g
 
 // FIXME: `useRsc` above does not compile, so this call cannot run.
 :fixme
+:w
 useRsc(rsc g)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	useRsc(rsc g)
+//│ ╙──      	           ^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 :ge
+:w
 usePlain(rsc g)
 //│ ╔══[COMPILATION ERROR] Cannot use a value of type 'rsc Function' at an unrelated type 'Function'
 //│ ║  l.+1: 	usePlain(rsc g)
 //│ ╙──      	             ^
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	usePlain(rsc g)
+//│ ╙──      	             ^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
+:w
 (rsc g)(1)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	(rsc g)(1)
+//│ ╙──      	     ^
 //│ = 1
 
 // * Only the first parameter list is expanded: the inner partial application stays a plain function value.
 
 :sir
+:w
 rsc g2
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	rsc g2
+//│ ╙──      	    ^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private @rsc
@@ -144,14 +164,22 @@ rsc g2
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
 
+:w
 (rsc g2)(1)(2)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	(rsc g2)(1)(2)
+//│ ╙──      	     ^^
 //│ = 1
 
 // * A reference inside a definition body is captured, possibly through several definitions, and expands the same way.
 // * The function values are applied in the body: returning one fails against the inferred result, as for `useRsc`.
 
 :sir
+:w
 fun p(x) = (rsc g)(x)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	fun p(x) = (rsc g)(x)
+//│ ╙──      	                ^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define p⁰ as fun p¹(x) {
 //│   let lambda;
@@ -167,15 +195,23 @@ fun p(x) = (rsc g)(x)
 p(1)
 //│ = 1
 
+:w
 fun nest(x) =
   fun inner(y) = (rsc g)(y)
   inner(x)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+2: 	  fun inner(y) = (rsc g)(y)
+//│ ╙──      	                      ^
 
 nest(1)
 //│ = 1
 
 :sir
+:w
 fun pm(x) = (rsc M.m)(x)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	fun pm(x) = (rsc M.m)(x)
+//│ ╙──      	                 ^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ define pm⁰ as fun pm¹(x) {
 //│   let lambda;
@@ -195,7 +231,11 @@ pm(1)
 
 // FIXME: `useRsc` above does not compile, so this call cannot run.
 :fixme
+:w
 useRsc(rsc M.m)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	useRsc(rsc M.m)
+//│ ╙──      	           ^^^
 //│ ═══[RUNTIME ERROR] This code cannot be run as its compilation yielded an error.
 
 class E(val k) with
@@ -204,7 +244,11 @@ let e = E(1)
 //│ e = E(1)
 
 :sir
+:w
 rsc e.get
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	rsc e.get
+//│ ╙──      	    ^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let tmp, lambda;
 //│ set tmp = e⁰;
@@ -219,7 +263,11 @@ rsc e.get
 fun mkE(): E = E(2)
 
 :sir
+:w
 rsc mkE().get
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	rsc mkE().get
+//│ ╙──      	    ^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let tmp, lambda;
 //│ set tmp = mkE⁰();
@@ -240,7 +288,11 @@ open M2.{ * }
 // FIXME: `useRsc` above does not compile, so this call cannot run.
 :fixme
 :sir
+:w
 useRsc(rsc m2)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	useRsc(rsc m2)
+//│ ╙──      	           ^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @rsc
@@ -279,13 +331,25 @@ rsc t.0
 fun opt(x, y?) = [x, y]
 fun rest(x, ...xs) = [x, xs]
 
+:w
 (rsc opt)(1)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	(rsc opt)(1)
+//│ ╙──      	     ^^^
 //│ = [1, null]
 
+:w
 (rsc opt)(1, 2)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	(rsc opt)(1, 2)
+//│ ╙──      	     ^^^
 //│ = [1, 2]
 
+:w
 (rsc rest)(1, 2, 3)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	(rsc rest)(1, 2, 3)
+//│ ╙──      	     ^^^^
 //│ = [1, [2, 3]]
 
 // * The expansion passes its arguments as the lambda `x => gi(x)` does, coerced to `gi`'s parameter types.
@@ -293,7 +357,11 @@ fun rest(x, ...xs) = [x, xs]
 fun gi(x: Int) = x + 1
 
 :sir
+:w
 rsc (x => gi(x))
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	rsc (x => gi(x))
+//│ ╙──      	     ^^^^^^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private @rsc
@@ -303,7 +371,11 @@ rsc (x => gi(x))
 //│ = fun
 
 :sir
+:w
 rsc gi
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	rsc gi
+//│ ╙──      	    ^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private @rsc
@@ -312,7 +384,11 @@ rsc gi
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
 
+:w
 (rsc gi)(1)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	(rsc gi)(1)
+//│ ╙──      	     ^^
 //│ = 2
 
 // * Optional parameters are forwarded in a spread, so only the required ones are cast here.
@@ -321,7 +397,11 @@ fun opti(x: Int, y?: Int) = [x, y]
 fun trail(x: Int, ...xs, y: Int) = [x, xs, y]
 
 :sir
+:w
 rsc opti
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	rsc opti
+//│ ╙──      	    ^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private @rsc
@@ -331,7 +411,11 @@ rsc opti
 //│ = fun
 
 :sir
+:w
 rsc trail
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	rsc trail
+//│ ╙──      	    ^^^^^
 //│ ———————————————| Lowered IR |———————————————————————————————————————————————————————————————————————
 //│ let lambda;
 //│ @private @rsc
@@ -340,15 +424,27 @@ rsc trail
 //│ —————————————————| Output |—————————————————————————————————————————————————————————————————————————
 //│ = fun
 
+:w
 (rsc opti)(1, 2)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	(rsc opti)(1, 2)
+//│ ╙──      	     ^^^^
 //│ = [1, 2]
 
+:w
 (rsc trail)(1, 2, 3)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+1: 	(rsc trail)(1, 2, 3)
+//│ ╙──      	     ^^^^^
 //│ = [1, [2], 3]
 
+:w
 fun wrap2() =
   fun inner(z) = z
   useRsc(rsc inner)
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+3: 	  useRsc(rsc inner)
+//│ ╙──      	             ^^^^^
 
 // * Other references are not known functions with parameter lists, so the modifier has no effect and is an error.
 
@@ -395,6 +491,7 @@ fun wrap3(y) = rsc y
 
 // The bound method keeps its original receiver when the field it came from changes.
 
+:w
 :expect 1
 class Holder(mut val current: E)
 fun readOriginal(holder: Holder) =
@@ -402,10 +499,14 @@ fun readOriginal(holder: Holder) =
   set holder.current = E(2)
   read(0)
 readOriginal(new mut Holder(E(1)))
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+3: 	  val read: rsc (Int) -> Int = rsc holder.current.get
+//│ ╙──      	                                   ^^^^^^^^^^^^^^^^^^
 //│ = 1
 
 // A resource reference to a superclass method retains its dispatch target and receiver.
 
+:w
 :expect 7
 class ParentReader(val n: Int) with
   open fun get(): Int = n
@@ -413,4 +514,7 @@ class ChildReader(n: Int) extends ParentReader(n) with
   override fun get(): Int = 0
   fun parentGetter(): rsc (() -> Int) = rsc super.get
 ChildReader(7).parentGetter()()
+//│ ╔══[WARNING] Reference counting for resource function values is not implemented yet.
+//│ ║  l.+5: 	  fun parentGetter(): rsc (() -> Int) = rsc super.get
+//│ ╙──      	                                            ^^^^^^^^^
 //│ = 7
